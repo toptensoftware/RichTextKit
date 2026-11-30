@@ -1183,10 +1183,11 @@ namespace Topten.RichTextKit
                         var levels = _bidiData.GetTempLevelBuffer(sr.Length);
                         bidi.Process(types, pbts, pbvs, overrideLevel, _bidiData.HasBrackets, _bidiData.HasEmbeddings, _bidiData.HasIsolates, levels);
 
-                        // Embed it in this paragraph, like an LRO/RLO would: raise its levels
-                        // so its base level is the lowest one at or above the paragraph level
-                        // with its direction.
-                        sbyte embeddedLevel = (sbyte)(paragraphLevel + ((paragraphLevel ^ overrideLevel) & 1));
+                        // Embed it in this paragraph: raise its levels so its base level is the
+                        // least level with its direction greater than the paragraph level
+                        // (UAX #9 rules X2 to X5b). That is +2 for an override in the
+                        // paragraph's own direction.
+                        sbyte embeddedLevel = (sbyte)(paragraphLevel + 2 - ((paragraphLevel ^ overrideLevel) & 1));
                         sbyte raise = (sbyte)(embeddedLevel - overrideLevel);
                         var runLevels = resolvedLevels.SubSlice(sr.Start, sr.Length);
                         for (int j = 0; j < levels.Length; j++)

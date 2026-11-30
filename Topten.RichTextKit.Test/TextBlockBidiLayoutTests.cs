@@ -131,6 +131,50 @@ namespace Topten.RichTextKit.Test
             }
         }
 
+        // A direction override in the paragraph's own direction is still embedded one level pair
+        // higher: UAX #9 rules X2 to X5b give a new embedding the least level of its direction
+        // *greater than* the current one, so a left-to-right override in a left-to-right
+        // paragraph is level 2, not 0. From outside the override is one neutral, which takes
+        // level 1 between the Hebrew words, so all three are reversed as one sequence, as in a
+        // browser with <span dir="ltr">.
+        [Fact]
+        void LeftToRightOverrideInLeftToRightParagraph()
+        {
+            // Arrange
+            var tb = new TextBlock() { BaseDirection = TextDirection.LTR };
+            tb.AddText("אבג ", PlainStyle);
+            tb.AddText("abc", OverrideStyle(TextDirection.LTR));
+            tb.AddText(" דהו", PlainStyle);
+            var text = "אבג abc דהו";
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "דהו", "abc", "אבג");
+        }
+
+        // The mirror case: a right-to-left override in a right-to-left paragraph is level 3, not
+        // 1. From outside it is one neutral, which takes level 2 between the Latin words, so the
+        // line reads "abc", the Hebrew, "def" from left to right, as in a browser with
+        // <span dir="rtl">.
+        [Fact]
+        void RightToLeftOverrideInRightToLeftParagraph()
+        {
+            // Arrange
+            var tb = new TextBlock() { BaseDirection = TextDirection.RTL };
+            tb.AddText("abc ", PlainStyle);
+            tb.AddText("אבג", OverrideStyle(TextDirection.RTL));
+            tb.AddText(" def", PlainStyle);
+            var text = "abc אבג def";
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "abc", "אבג", "def");
+        }
+
         // Rule L1 puts whitespace at the end of the paragraph at the paragraph level, even inside
         // an override: the spaces after "abc" hang off the left end of the right-to-left line.
         [Fact]
