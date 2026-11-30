@@ -5,6 +5,8 @@ namespace Topten.RichTextKit.Test
 {
     public class TextBlockBidiLayoutTests
     {
+        const float Tolerance = 0.01f;
+
         // UAX #9 rule L2: runs are reversed by level, from the highest down to the lowest odd one.
         // "123" is level 2 inside the level 1 Hebrew, so it ends up left of it, as in a browser.
         [Fact]
@@ -18,21 +20,177 @@ namespace Topten.RichTextKit.Test
         [Fact]
         void NestedLevelsInRightToLeftParagraph()
         {
-            AssertWordsLeftToRight(TextDirection.RTL, "שלום \u2066abc דוד 12\u2069", "abc", "12", "דוד", "שלום");
+            AssertWordsLeftToRight(TextDirection.RTL, "שלום " + "\u2066" + "abc דוד 12" + "\u2069", "abc", "12", "דוד", "שלום");
         }
 
-        static void AssertWordsLeftToRight(TextDirection baseDirection, string text, params string[] words)
+        // The space after "שלום" is level 1, but at the wrap it is trailing whitespace, which rule L1
+        // puts at the paragraph level: it stays at the end of the line and isn't part of its width.
+        [Fact]
+        void WrappedLeftToRightParagraph()
         {
             // Arrange
-            var tb = new TextBlock() { BaseDirection = baseDirection };
-            tb.AddText(text, new Style() { FontFamily = "Arial", FontSize = 20 });
+            var text = "abc שלום עולם";
+            var tb = CreateTextBlock(TextDirection.LTR, text);
+            tb.MaxWidth = MeasureWidth(TextDirection.LTR, "abc שלום") + 1;
 
             // Act
             tb.Layout();
 
             // Assert
+            Assert.Equal(2, tb.Lines.Count);
+            AssertWordsInOrder(tb, text, "abc", "שלום");
+            var hebrew = RunAt(tb, text.IndexOf("שלום"));
+            var trailingSpace = RunAt(tb, text.IndexOf(" עולם"));
+            Assert.True(trailingSpace.XCoord >= Right(hebrew) - Tolerance);
+            Assert.Equal(Right(hebrew) - RunAt(tb, 0).XCoord, tb.Lines[0].Width, 2);
+        }
+
+        // In a right-to-left paragraph the trailing whitespace at the wrap is at the paragraph level
+        // too: it hangs off the left end of the line and isn't part of its width.
+        [Fact]
+        void WrappedRightToLeftParagraph()
+        {
+            // Arrange
+            var text = "שלום abc def";
+            var tb = CreateTextBlock(TextDirection.RTL, text);
+            tb.MaxWidth = MeasureWidth(TextDirection.RTL, "שלום abc") + 1;
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            Assert.Equal(2, tb.Lines.Count);
+            AssertWordsInOrder(tb, text, "abc", "שלום");
+            var latin = RunAt(tb, text.IndexOf("abc"));
+            var trailingSpace = RunAt(tb, text.IndexOf(" def"));
+            Assert.True(Right(trailingSpace) <= latin.XCoord + Tolerance);
+            Assert.Equal(Right(RunAt(tb, 0)) - latin.XCoord, tb.Lines[0].Width, 2);
+        }
+
+        // A left-to-right override in a right-to-left paragraph is embedded above the paragraph
+        // level, so the Hebrew on either side of it is reversed as one sequence.
+        [Fact]
+        void LeftToRightOverrideInRightToLeftParagraph()
+        {
+            // Arrange
+            var tb = new TextBlock() { BaseDirection = TextDirection.RTL };
+            tb.AddText("אבג ", PlainStyle);
+            tb.AddText("abc", OverrideStyle(TextDirection.LTR));
+            tb.AddText(" דהו", PlainStyle);
+            var text = "אבג abc דהו";
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "דהו", "abc", "אבג");
+        }
+
+        // Rule L1 puts whitespace at the end of the paragraph at the paragraph level, even inside
+        // an override: the spaces after "abc" hang off the left end of the right-to-left line.
+        [Fact]
+        void WhitespaceAtEndOfOverrideAtEndOfParagraph()
+        {
+            // Arrange
+            var tb = new TextBlock() { BaseDirection = TextDirection.RTL };
+            tb.AddText("אבג ", PlainStyle);
+            tb.AddText("abc  ", OverrideStyle(TextDirection.LTR));
+            var text = "אבג abc  ";
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "abc", "אבג");
+            var latin = RunAt(tb, text.IndexOf("abc"));
+            var trailingSpace = RunAt(tb, text.IndexOf("  "));
+            Assert.True(Right(trailingSpace) <= latin.XCoord + Tolerance);
+        }
+
+        // Rule L1 puts whitespace before a paragraph separator at the paragraph level: the space
+        // after "שלום" stays to its right, at the end of the line.
+        [Fact]
+        void WhitespaceBeforeLineBreak()
+        {
+            // Arrange
+            var text = "abc שלום \ndef";
+            var tb = CreateTextBlock(TextDirection.LTR, text);
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            var hebrew = RunAt(tb, text.IndexOf("שלום"));
+            var space = RunAt(tb, text.IndexOf(" \n"));
+            Assert.True(space.XCoord >= Right(hebrew) - Tolerance);
+        }
+
+        // The ellipsis is at the paragraph level, so it ends the line on the paragraph's side.
+        [Theory]
+        [InlineData(TextDirection.LTR, "abc שלום עולם def", "abc שלום")]
+        [InlineData(TextDirection.RTL, "שלום abc def", "שלום abc")]
+        void EllipsisWithMixedDirectionText(TextDirection baseDirection, string text, string fits)
+        {
+            // Arrange
+            var tb = CreateTextBlock(baseDirection, text);
+            tb.MaxWidth = MeasureWidth(baseDirection, fits) + 1;
+            tb.MaxLines = 1;
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            var runs = tb.Lines[0].Runs;
+            var ellipsis = runs.Single(r => r.RunKind == FontRunKind.Ellipsis);
+            var others = runs.Where(r => r != ellipsis).ToList();
+            if (baseDirection == TextDirection.LTR)
+                Assert.True(ellipsis.XCoord >= others.Max(Right) - Tolerance);
+            else
+                Assert.True(Right(ellipsis) <= others.Min(r => r.XCoord) + Tolerance);
+        }
+
+        static Style PlainStyle => new Style() { FontFamily = "Arial", FontSize = 20 };
+
+        static Style OverrideStyle(TextDirection direction)
+        {
+            return new Style() { FontFamily = "Arial", FontSize = 20, TextDirection = direction };
+        }
+
+        static TextBlock CreateTextBlock(TextDirection baseDirection, string text)
+        {
+            var tb = new TextBlock() { BaseDirection = baseDirection };
+            tb.AddText(text, PlainStyle);
+            return tb;
+        }
+
+        static float MeasureWidth(TextDirection baseDirection, string text)
+        {
+            var tb = CreateTextBlock(baseDirection, text);
+            tb.Layout();
+            return tb.MeasuredWidth;
+        }
+
+        static void AssertWordsLeftToRight(TextDirection baseDirection, string text, params string[] words)
+        {
+            // Arrange
+            var tb = CreateTextBlock(baseDirection, text);
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, words);
+        }
+
+        static void AssertWordsInOrder(TextBlock tb, string text, params string[] words)
+        {
             var actual = words.OrderBy(w => RunAt(tb, text.IndexOf(w)).XCoord).ToArray();
             Assert.Equal(words, actual);
+        }
+
+        static float Right(FontRun fr)
+        {
+            return fr.XCoord + fr.Width;
         }
 
         static FontRun RunAt(TextBlock tb, int codePointIndex)

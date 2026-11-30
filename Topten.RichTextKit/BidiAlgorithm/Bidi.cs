@@ -1399,21 +1399,32 @@ namespace Topten.RichTextKit
         /// </summary>
         void ResetWhitespaceLevels()
         {
-            for (int i = 0; i < _resolvedLevels.Length; i++)
+            ResetWhitespaceLevels(_originalTypes, _resolvedLevels, _paragraphEmbeddingLevel);
+        }
+
+        /// <summary>
+        /// Resets whitespace levels. Implements rule L1
+        /// </summary>
+        /// <param name="originalTypes">The original Directionality types of the paragraph</param>
+        /// <param name="levels">The resolved levels to be updated</param>
+        /// <param name="paragraphEmbeddingLevel">The paragraph embedding level</param>
+        internal static void ResetWhitespaceLevels(Slice<Directionality> originalTypes, Slice<sbyte> levels, sbyte paragraphEmbeddingLevel)
+        {
+            for (int i = 0; i < levels.Length; i++)
             {
-                var t = _originalTypes[i];
+                var t = originalTypes[i];
                 if (t == Directionality.B || t == Directionality.S)
                 {
                     // Rule L1, clauses one and two.
-                    _resolvedLevels[i] = _paragraphEmbeddingLevel;
+                    levels[i] = paragraphEmbeddingLevel;
 
                     // Rule L1, clause three.
                     for (int j = i - 1; j >= 0; --j)
                     {
-                        if (IsWhitespace(_originalTypes[j]))
+                        if (IsWhitespace(originalTypes[j]))
                         { // including format
                           // codes
-                            _resolvedLevels[j] = _paragraphEmbeddingLevel;
+                            levels[j] = paragraphEmbeddingLevel;
                         }
                         else
                         {
@@ -1424,11 +1435,11 @@ namespace Topten.RichTextKit
             }
 
             // Rule L1, clause four.
-            for (int j = _resolvedLevels.Length - 1; j >= 0; j--)
+            for (int j = levels.Length - 1; j >= 0; j--)
             {
-                if (IsWhitespace(_originalTypes[j]))
+                if (IsWhitespace(originalTypes[j]))
                 { // including format codes
-                    _resolvedLevels[j] = _paragraphEmbeddingLevel;
+                    levels[j] = paragraphEmbeddingLevel;
                 }
                 else
                 {

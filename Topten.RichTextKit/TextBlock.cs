@@ -1153,7 +1153,8 @@ namespace Topten.RichTextKit
                 var resolvedLevels = bidi.ResolvedLevels;
 
                 // Get resolved direction
-                _resolvedBaseDirection = (TextDirection)bidi.ResolvedParagraphEmbeddingLevel;
+                var paragraphLevel = (sbyte)bidi.ResolvedParagraphEmbeddingLevel;
+                _resolvedBaseDirection = (TextDirection)paragraphLevel;
 
                 // Now process the embedded runs
                 if (_hasTextDirectionOverrides)
@@ -1181,11 +1182,24 @@ namespace Topten.RichTextKit
                         var levels = _bidiData.GetTempLevelBuffer(sr.Length);
 
                         // Process this style run
-                        bidi.Process(types, pbts, pbvs, (sbyte)sr.Style.TextDirection, _bidiData.HasBrackets, _bidiData.HasEmbeddings, _bidiData.HasIsolates, levels);
+                        var overrideLevel = (sbyte)sr.Style.TextDirection;
+                        bidi.Process(types, pbts, pbvs, overrideLevel, _bidiData.HasBrackets, _bidiData.HasEmbeddings, _bidiData.HasIsolates, levels);
+
+                        // The run was resolved as a paragraph of its own.  Embed it in this
+                        // paragraph, like an LRO/RLO would: raise its levels so its base level
+                        // is the lowest one at or above the paragraph level with its direction.
+                        sbyte embeddedLevel = (sbyte)(paragraphLevel + ((paragraphLevel ^ overrideLevel) & 1));
+                        sbyte raise = (sbyte)(embeddedLevel - overrideLevel);
+                        for (int j = 0; j < levels.Length; j++)
+                            levels[j] += raise;
 
                         // Copy result levels back to the full level set
                         resolvedLevels.SubSlice(sr.Start, sr.Length).Set(levels);
                     }
+
+                    // Each run's own pass applied rule L1 at its own end, so apply it again
+                    // to the whole paragraph
+                    Bidi.ResetWhitespaceLevels(_bidiData.Types, resolvedLevels, paragraphLevel);
                 }
 
                 // Keep the levels for line layout, which orders runs by them (UAX #9 rule L2)
@@ -1643,15 +1657,19 @@ namespace Topten.RichTextKit
                 if (i >= frSplitIndex)
                 {
                     var fr = _fontRuns[i];
-                    fr.RunKind = FontRunKind.TrailingWhitespace;
                     if (fr.Direction != _resolvedBaseDirection)
                     {
                         // What is this a fallback for?
                         var asFallbackFor = TypefaceFromStyle(fr.Style, false);
 
                         // Create a new font run over the same text span but using the base direction
-                        _fontRuns[i] = CreateFontRun(fr.StyleRun, fr.CodePoints, _resolvedBaseDirection, fr.Style, fr.Typeface, asFallbackFor);
+                        fr = CreateFontRun(fr.StyleRun, fr.CodePoints, _resolvedBaseDirection, fr.Style, fr.Typeface, asFallbackFor);
+                        _fontRuns[i] = fr;
                     }
+                    fr.RunKind = FontRunKind.TrailingWhitespace;
+
+                    // Whitespace at the end of a line is at the paragraph level (UAX #9 rule L1)
+                    _levels.SubSlice(fr.Start, fr.Length).Fill((sbyte)_resolvedBaseDirection);
                 }
 
                 line.RunsInternal.Add(_fontRuns[i]);
@@ -1785,14 +1803,14 @@ namespace Topten.RichTextKit
         }
 
         /// <summary>
-        /// The bidi level of a run.  Trailing whitespace and the ellipsis are at the
-        /// paragraph level (UAX #9 rule L1); a normal run has one level for all its code points.
+        /// The bidi level of a run.  A run has one level for all its code points, and the
+        /// ellipsis, which isn't part of the text, is at the paragraph level.
         /// </summary>
         /// <param name="fr">The font run</param>
         /// <returns>Its bidi level</returns>
         private int LevelOf(FontRun fr)
         {
-            return fr.RunKind == FontRunKind.Normal ? _levels[fr.Start] : (int)_resolvedBaseDirection;
+            return fr.RunKind == FontRunKind.Ellipsis ? (int)_resolvedBaseDirection : _levels[fr.Start];
         }
 
         /// <summary>
