@@ -86,6 +86,51 @@ namespace Topten.RichTextKit.Test
             AssertWordsInOrder(tb, text, "דהו", "abc", "אבג");
         }
 
+        // A right-to-left override is resolved with right-to-left as its base direction: the
+        // Latin and number in it are reversed with the Hebrew, as a browser does with
+        // <span dir="rtl">. The override's levels used to start from whatever the reused level
+        // buffer held (zeros at first), so it was resolved as if it were left-to-right.
+        [Fact]
+        void RightToLeftOverrideInLeftToRightParagraph()
+        {
+            // Arrange
+            var tb = new TextBlock() { BaseDirection = TextDirection.LTR };
+            tb.AddText("x ", PlainStyle);
+            tb.AddText("אבג - abc 12", OverrideStyle(TextDirection.RTL));
+            tb.AddText(" y", PlainStyle);
+            var text = "x אבג - abc 12 y";
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "x", "abc", "אבג", "y");
+        }
+
+        // Laying out the same text again gives the same result. The override's levels used to
+        // start from the previous layout's values in a reused buffer, so a raised override rose
+        // further on every layout until the level wrapped around and the order flipped.
+        [Fact]
+        void RepeatedLayoutOfOverride()
+        {
+            var tb = new TextBlock() { BaseDirection = TextDirection.RTL };
+            var text = "אבג abc דהו";
+            for (int i = 0; i < 300; i++)
+            {
+                // Arrange
+                tb.Clear();
+                tb.AddText("אבג ", PlainStyle);
+                tb.AddText("abc", OverrideStyle(TextDirection.LTR));
+                tb.AddText(" דהו", PlainStyle);
+
+                // Act
+                tb.Layout();
+
+                // Assert
+                AssertWordsInOrder(tb, text, "דהו", "abc", "אבג");
+            }
+        }
+
         // Rule L1 puts whitespace at the end of the paragraph at the paragraph level, even inside
         // an override: the spaces after "abc" hang off the left end of the right-to-left line.
         [Fact]

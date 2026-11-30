@@ -86,14 +86,14 @@ namespace Topten.RichTextKit.Test
                 bidiData.Init(new Slice<int>(t.CodePoints), t.ParagraphLevel);
 
                 // Act
+                var resultLevels = new Slice<sbyte>(new sbyte[t.CodePoints.Length]);
 
                 tr.EnterTest();
                 for (int i = 0; i < 10; i++)
                 {
-                    bidi.Process(bidiData);
+                    bidi.Process(bidiData, resultLevels);
                 }
                 tr.LeaveTest();
-                var resultLevels = bidi.ResolvedLevels;
                 int resultParagraphLevel = bidi.ResolvedParagraphEmbeddingLevel;
 
                 // Assert

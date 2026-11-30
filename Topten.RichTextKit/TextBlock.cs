@@ -1147,10 +1147,11 @@ namespace Topten.RichTextKit
                     }
                 }
 
-                // Process bidi
-                bidi.Process(_bidiData);
-
-                var resolvedLevels = bidi.ResolvedLevels;
+                // Process bidi, straight into the levels kept for line layout, which
+                // orders runs by them (UAX #9 rule L2)
+                _levels.Clear();
+                var resolvedLevels = _levels.Add(_codePoints.Length, false);
+                bidi.Process(_bidiData, resolvedLevels);
 
                 // Get resolved direction
                 var paragraphLevel = (sbyte)bidi.ResolvedParagraphEmbeddingLevel;
@@ -1177,34 +1178,25 @@ namespace Topten.RichTextKit
                         var pbts = _bidiData.PairedBracketTypes.SubSlice(sr.Start, sr.Length);
                         var pbvs = _bidiData.PairedBracketValues.SubSlice(sr.Start, sr.Length);
 
-                        // Get a temp buffer to store the results
-                        // (We can't use the Bidi's built in buffer because we're about to patch it)
-                        var levels = _bidiData.GetTempLevelBuffer(sr.Length);
-
-                        // Process this style run
+                        // Resolve this style run as a paragraph of its own
                         var overrideLevel = (sbyte)sr.Style.TextDirection;
+                        var levels = _bidiData.GetTempLevelBuffer(sr.Length);
                         bidi.Process(types, pbts, pbvs, overrideLevel, _bidiData.HasBrackets, _bidiData.HasEmbeddings, _bidiData.HasIsolates, levels);
 
-                        // The run was resolved as a paragraph of its own.  Embed it in this
-                        // paragraph, like an LRO/RLO would: raise its levels so its base level
-                        // is the lowest one at or above the paragraph level with its direction.
+                        // Embed it in this paragraph, like an LRO/RLO would: raise its levels
+                        // so its base level is the lowest one at or above the paragraph level
+                        // with its direction.
                         sbyte embeddedLevel = (sbyte)(paragraphLevel + ((paragraphLevel ^ overrideLevel) & 1));
                         sbyte raise = (sbyte)(embeddedLevel - overrideLevel);
+                        var runLevels = resolvedLevels.SubSlice(sr.Start, sr.Length);
                         for (int j = 0; j < levels.Length; j++)
-                            levels[j] += raise;
-
-                        // Copy result levels back to the full level set
-                        resolvedLevels.SubSlice(sr.Start, sr.Length).Set(levels);
+                            runLevels[j] = (sbyte)(levels[j] + raise);
                     }
 
                     // Each run's own pass applied rule L1 at its own end, so apply it again
                     // to the whole paragraph
                     Bidi.ResetWhitespaceLevels(_bidiData.Types, resolvedLevels, paragraphLevel);
                 }
-
-                // Keep the levels for line layout, which orders runs by them (UAX #9 rule L2)
-                _levels.Clear();
-                _levels.Add(resolvedLevels);
 
                 // Get the list of directional runs
                 var bidiRuns = _bidiRuns;
