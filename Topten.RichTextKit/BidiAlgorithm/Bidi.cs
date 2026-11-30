@@ -52,11 +52,6 @@ namespace Topten.RichTextKit
         }
 
         /// <summary>
-        /// Get the resolved levels 
-        /// </summary>
-        public Slice<sbyte> ResolvedLevels => _resolvedLevels;
-
-        /// <summary>
         /// Get the resolved paragraph embedding level
         /// </summary>
         public int ResolvedParagraphEmbeddingLevel => _paragraphEmbeddingLevel;
@@ -64,31 +59,35 @@ namespace Topten.RichTextKit
         /// <summary>
         /// Process data from a BidiData instance
         /// </summary>
-        /// <param name="data"></param>
-        public void Process(BidiData data)
+        /// <param name="data">The data to process</param>
+        /// <param name="levels">Receives the resolved level of each code point; every entry is written</param>
+        public void Process(BidiData data, Slice<sbyte> levels)
         {
-            Process(data.Types, data.PairedBracketTypes, data.PairedBracketValues, data.ParagraphEmbeddingLevel, data.HasBrackets, data.HasEmbeddings, data.HasIsolates, null);
+            Process(data.Types, data.PairedBracketTypes, data.PairedBracketValues, data.ParagraphEmbeddingLevel, data.HasBrackets, data.HasEmbeddings, data.HasIsolates, levels);
         }
 
         /// <summary>
         /// Processes Bidi Data
         /// </summary>
+        /// <param name="levels">Receives the resolved level of each code point; every entry is written</param>
         public void Process(
-            Slice<Directionality> types, 
-            Slice<PairedBracketType> pairedBracketTypes, 
-            Slice<int> pairedBracketValues, 
+            Slice<Directionality> types,
+            Slice<PairedBracketType> pairedBracketTypes,
+            Slice<int> pairedBracketValues,
             sbyte paragraphEmbeddingLevel,
             bool? hasBrackets,
             bool? hasEmbeddings,
             bool? hasIsolates,
-            Slice<sbyte>? outLevels
+            Slice<sbyte> levels
             )
         {
+            if (levels.Length != types.Length)
+                throw new ArgumentException("Levels must be the same length as the input data");
+
             // Reset state
             _isolatePairs.Clear();
             _workingTypesBuffer.Clear();
             _levelRuns.Clear();
-            _resolvedLevelsBuffer.Clear();
 
             // Setup original types and working types
             _originalTypes = types;
@@ -112,18 +111,8 @@ namespace Topten.RichTextKit
             else
                 _paragraphEmbeddingLevel = paragraphEmbeddingLevel;
 
-            // Create resolved levels buffer
-            if (outLevels.HasValue)
-            {
-                if (outLevels.Value.Length != _originalTypes.Length)
-                    throw new ArgumentException("Out levels must be the same length as the input data");
-                _resolvedLevels = outLevels.Value;
-            }
-            else
-            {
-                _resolvedLevels = _resolvedLevelsBuffer.Add(_originalTypes.Length);
-                _resolvedLevels.Fill(_paragraphEmbeddingLevel);
-            }
+            // The caller's buffer receives the levels
+            _resolvedLevels = levels;
 
             // Resolve explicit embedding levels (Rules X1-X8)
             ResolveExplicitEmbeddingLevels();
@@ -192,14 +181,9 @@ namespace Topten.RichTextKit
         Buffer<Directionality> _workingTypesBuffer = new Buffer<Directionality>();
 
         /// <summary>
-        /// The resolved levels
+        /// The resolved levels (the caller's buffer, for the duration of Process)
         /// </summary>
         Slice<sbyte> _resolvedLevels;
-
-        /// <summary>
-        /// The buffer underlying _resolvedLevels
-        /// </summary>
-        Buffer<sbyte> _resolvedLevelsBuffer = new Buffer<sbyte>();
 
         /// <summary>
         /// The resolve paragraph embedding level
@@ -287,7 +271,10 @@ namespace Topten.RichTextKit
         /// </summary>
         private void ResolveExplicitEmbeddingLevels()
         {
-            // Redundant?
+            // Rule X1 - every code point starts at the paragraph embedding level
+            _resolvedLevels.Fill(_paragraphEmbeddingLevel);
+
+            // Nothing else to do without explicit embeddings or isolates
             if (!_hasIsolates && !_hasEmbeddings)
                 return;
 
@@ -1399,21 +1386,32 @@ namespace Topten.RichTextKit
         /// </summary>
         void ResetWhitespaceLevels()
         {
-            for (int i = 0; i < _resolvedLevels.Length; i++)
+            ResetWhitespaceLevels(_originalTypes, _resolvedLevels, _paragraphEmbeddingLevel);
+        }
+
+        /// <summary>
+        /// Resets whitespace levels. Implements rule L1
+        /// </summary>
+        /// <param name="originalTypes">The original Directionality types of the paragraph</param>
+        /// <param name="levels">The resolved levels to be updated</param>
+        /// <param name="paragraphEmbeddingLevel">The paragraph embedding level</param>
+        internal static void ResetWhitespaceLevels(Slice<Directionality> originalTypes, Slice<sbyte> levels, sbyte paragraphEmbeddingLevel)
+        {
+            for (int i = 0; i < levels.Length; i++)
             {
-                var t = _originalTypes[i];
+                var t = originalTypes[i];
                 if (t == Directionality.B || t == Directionality.S)
                 {
                     // Rule L1, clauses one and two.
-                    _resolvedLevels[i] = _paragraphEmbeddingLevel;
+                    levels[i] = paragraphEmbeddingLevel;
 
                     // Rule L1, clause three.
                     for (int j = i - 1; j >= 0; --j)
                     {
-                        if (IsWhitespace(_originalTypes[j]))
+                        if (IsWhitespace(originalTypes[j]))
                         { // including format
                           // codes
-                            _resolvedLevels[j] = _paragraphEmbeddingLevel;
+                            levels[j] = paragraphEmbeddingLevel;
                         }
                         else
                         {
@@ -1424,11 +1422,11 @@ namespace Topten.RichTextKit
             }
 
             // Rule L1, clause four.
-            for (int j = _resolvedLevels.Length - 1; j >= 0; j--)
+            for (int j = levels.Length - 1; j >= 0; j--)
             {
-                if (IsWhitespace(_originalTypes[j]))
+                if (IsWhitespace(originalTypes[j]))
                 { // including format codes
-                    _resolvedLevels[j] = _paragraphEmbeddingLevel;
+                    levels[j] = paragraphEmbeddingLevel;
                 }
                 else
                 {

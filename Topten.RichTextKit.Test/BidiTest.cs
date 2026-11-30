@@ -127,11 +127,10 @@ namespace Topten.RichTextKit.Test
                 var t = tests[testNumber];
 
                 // Run the algorithm...
-                Slice<sbyte> resultLevels;
+                var resultLevels = new Slice<sbyte>(new sbyte[t.Types.Length]);
                 tr.EnterTest();
-                bidi.Process(t.Types, Slice<PairedBracketType>.Empty, Slice<int>.Empty, t.ParagraphEmbeddingLevel, false, null, null, null);
+                bidi.Process(t.Types, Slice<PairedBracketType>.Empty, Slice<int>.Empty, t.ParagraphEmbeddingLevel, false, null, null, resultLevels);
                 tr.LeaveTest();
-                resultLevels = bidi.ResolvedLevels;
 
 
                 // Check the results match

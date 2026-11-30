@@ -1147,13 +1147,15 @@ namespace Topten.RichTextKit
                     }
                 }
 
-                // Process bidi
-                bidi.Process(_bidiData);
-
-                var resolvedLevels = bidi.ResolvedLevels;
+                // Process bidi, straight into the levels kept for line layout, which
+                // orders runs by them (UAX #9 rule L2)
+                _levels.Clear();
+                var resolvedLevels = _levels.Add(_codePoints.Length, false);
+                bidi.Process(_bidiData, resolvedLevels);
 
                 // Get resolved direction
-                _resolvedBaseDirection = (TextDirection)bidi.ResolvedParagraphEmbeddingLevel;
+                var paragraphLevel = (sbyte)bidi.ResolvedParagraphEmbeddingLevel;
+                _resolvedBaseDirection = (TextDirection)paragraphLevel;
 
                 // Now process the embedded runs
                 if (_hasTextDirectionOverrides)
@@ -1176,16 +1178,24 @@ namespace Topten.RichTextKit
                         var pbts = _bidiData.PairedBracketTypes.SubSlice(sr.Start, sr.Length);
                         var pbvs = _bidiData.PairedBracketValues.SubSlice(sr.Start, sr.Length);
 
-                        // Get a temp buffer to store the results
-                        // (We can't use the Bidi's built in buffer because we're about to patch it)
+                        // Resolve this style run as a paragraph of its own
+                        var overrideLevel = (sbyte)sr.Style.TextDirection;
                         var levels = _bidiData.GetTempLevelBuffer(sr.Length);
+                        bidi.Process(types, pbts, pbvs, overrideLevel, _bidiData.HasBrackets, _bidiData.HasEmbeddings, _bidiData.HasIsolates, levels);
 
-                        // Process this style run
-                        bidi.Process(types, pbts, pbvs, (sbyte)sr.Style.TextDirection, _bidiData.HasBrackets, _bidiData.HasEmbeddings, _bidiData.HasIsolates, levels);
-
-                        // Copy result levels back to the full level set
-                        resolvedLevels.SubSlice(sr.Start, sr.Length).Set(levels);
+                        // Embed it in this paragraph, like an LRO/RLO would: raise its levels
+                        // so its base level is the lowest one at or above the paragraph level
+                        // with its direction.
+                        sbyte embeddedLevel = (sbyte)(paragraphLevel + ((paragraphLevel ^ overrideLevel) & 1));
+                        sbyte raise = (sbyte)(embeddedLevel - overrideLevel);
+                        var runLevels = resolvedLevels.SubSlice(sr.Start, sr.Length);
+                        for (int j = 0; j < levels.Length; j++)
+                            runLevels[j] = (sbyte)(levels[j] + raise);
                     }
+
+                    // Each run's own pass applied rule L1 at its own end, so apply it again
+                    // to the whole paragraph
+                    Bidi.ResetWhitespaceLevels(_bidiData.Types, resolvedLevels, paragraphLevel);
                 }
 
                 // Get the list of directional runs
@@ -1294,6 +1304,16 @@ namespace Topten.RichTextKit
         /// Re-usable list for the bidi runs of the whole text
         /// </summary>
         List<BidiRun> _bidiRuns = new List<BidiRun>();
+
+        /// <summary>
+        /// The resolved bidi level of each code point, as line layout needs it
+        /// </summary>
+        Buffer<sbyte> _levels = new Buffer<sbyte>();
+
+        /// <summary>
+        /// Re-usable list for the runs of a line in visual order
+        /// </summary>
+        List<FontRun> _visualRuns = new List<FontRun>();
 
         /// <summary>
         /// Adds a run of single font text
@@ -1629,15 +1649,19 @@ namespace Topten.RichTextKit
                 if (i >= frSplitIndex)
                 {
                     var fr = _fontRuns[i];
-                    fr.RunKind = FontRunKind.TrailingWhitespace;
                     if (fr.Direction != _resolvedBaseDirection)
                     {
                         // What is this a fallback for?
                         var asFallbackFor = TypefaceFromStyle(fr.Style, false);
 
                         // Create a new font run over the same text span but using the base direction
-                        _fontRuns[i] = CreateFontRun(fr.StyleRun, fr.CodePoints, _resolvedBaseDirection, fr.Style, fr.Typeface, asFallbackFor);
+                        fr = CreateFontRun(fr.StyleRun, fr.CodePoints, _resolvedBaseDirection, fr.Style, fr.Typeface, asFallbackFor);
+                        _fontRuns[i] = fr;
                     }
+                    fr.RunKind = FontRunKind.TrailingWhitespace;
+
+                    // Whitespace at the end of a line is at the paragraph level (UAX #9 rule L1)
+                    _levels.SubSlice(fr.Start, fr.Length).Fill((sbyte)_resolvedBaseDirection);
                 }
 
                 line.RunsInternal.Add(_fontRuns[i]);
@@ -1662,23 +1686,15 @@ namespace Topten.RichTextKit
             // How much to x-adjust all runs by to position correctly
             float xAdjust;
 
-            // Which direction?
-            if (_resolvedBaseDirection == TextDirection.LTR)
+            /*
+            if (_resolvedBaseDirection == TextDirection.RTL && _useMSWordStyleRtlLayout)
             {
-                xAdjust = LayoutLineLTR(line);
+                xAdjust = LayoutLineRTLWordStyle(line);
             }
             else
+            */
             {
-                /*
-                if (_useMSWordStyleRtlLayout)
-                {
-                    xAdjust = LayoutLineRTLWordStyle(line);
-                }
-                else
-                */
-                {
-                    xAdjust = LayoutLineRTL(line);
-                }
+                xAdjust = LayoutLineByLevel(line);
             }
 
             // Process all runs, setting their final left-aligned x-position and 
@@ -1717,104 +1733,76 @@ namespace Topten.RichTextKit
         }
 
         /// <summary>
-        /// Layout a line (LTR edition)
+        /// Layout a line, placing its runs in visual order by their bidi levels (UAX #9 rule L2)
         /// </summary>
         /// <param name="line">The line to be laid out</param>
         /// <returns>A final x-adjustment to be applied to the line's font runs</returns>
-        private float LayoutLineLTR(TextLine line)
+        private float LayoutLineByLevel(TextLine line)
         {
-            float x = 0;
-            float trailingWhitespaceWidth = 0;
+            // Runs in logical order, and their highest and lowest odd levels
+            var runs = _visualRuns;
+            runs.Clear();
+            int highestLevel = 0;
+            int lowestOddLevel = int.MaxValue;
             for (int i = 0; i < line.Runs.Count; i++)
             {
                 var fr = line.Runs[i];
-                if (fr.Direction == TextDirection.LTR)
-                {
-                    fr.XCoord = x;
-                    x += fr.Width;
+                runs.Add(fr);
+                int level = LevelOf(fr);
+                highestLevel = Math.Max(highestLevel, level);
+                if ((level & 1) != 0)
+                    lowestOddLevel = Math.Min(lowestOddLevel, level);
+            }
 
-                    if (fr.RunKind == FontRunKind.TrailingWhitespace)
-                        trailingWhitespaceWidth += fr.Width;
-                }
-                else
+            // From the highest level down to the lowest odd one, reverse every sequence
+            // of runs at that level or higher
+            for (int level = highestLevel; level >= lowestOddLevel; level--)
+            {
+                for (int i = 0; i < runs.Count; i++)
                 {
-                    System.Diagnostics.Debug.Assert(fr.RunKind == FontRunKind.Normal);
+                    if (LevelOf(runs[i]) < level)
+                        continue;
 
                     int j = i;
-                    while (j + 1 < line.Runs.Count && line.Runs[j + 1].Direction == TextDirection.RTL)
+                    while (j + 1 < runs.Count && LevelOf(runs[j + 1]) >= level)
                         j++;
 
-                    int continueFrom = j;
-
-                    while (j >= i)
-                    {
-                        fr = line.Runs[j];
-                        fr.XCoord = x;
-                        x += fr.Width;
-                        j--;
-                    }
-
-                    i = continueFrom;
+                    runs.Reverse(i, j - i + 1);
+                    i = j;
                 }
             }
+
+            // Place the runs left to right
+            float x = 0;
+            float trailingWhitespaceWidth = 0;
+            for (int i = 0; i < runs.Count; i++)
+            {
+                var fr = runs[i];
+                fr.XCoord = x;
+                x += fr.Width;
+
+                if (fr.RunKind == FontRunKind.TrailingWhitespace)
+                    trailingWhitespaceWidth += fr.Width;
+            }
+            runs.Clear();
 
             // Store content width
             line.Width = x - trailingWhitespaceWidth;
 
-            return 0;
+            // Trailing whitespace is at the paragraph level, so in a right-to-left
+            // paragraph it comes first: shift it out to the left of the content
+            return _resolvedBaseDirection == TextDirection.RTL ? -trailingWhitespaceWidth : 0;
         }
 
         /// <summary>
-        /// Layout a line (RTL edition)
+        /// The bidi level of a run.  A run has one level for all its code points, and the
+        /// ellipsis, which isn't part of the text, is at the paragraph level.
         /// </summary>
-        /// <param name="line">The line to be laid out</param>
-        /// <returns>A final x-adjustment to be applied to the line's font runs</returns>
-        private float LayoutLineRTL(TextLine line)
+        /// <param name="fr">The font run</param>
+        /// <returns>Its bidi level</returns>
+        private int LevelOf(FontRun fr)
         {
-            float x = 0;
-            float trailingWhitespaceWidth = 0;
-            for (int i = 0; i < line.Runs.Count; i++)
-            {
-                var fr = line.Runs[i];
-                if (fr.Direction == TextDirection.RTL)
-                {
-                    x -= fr.Width;
-                    fr.XCoord = x;
-
-                    if (fr.RunKind == FontRunKind.TrailingWhitespace)
-                        trailingWhitespaceWidth += fr.Width;
-                }
-                else
-                {
-                    System.Diagnostics.Debug.Assert(fr.RunKind == FontRunKind.Normal);
-
-                    int j = i;
-                    while (j + 1 < line.Runs.Count && line.Runs[j + 1].Direction == TextDirection.LTR)
-                        j++;
-
-                    int continueFrom = j;
-
-                    while (j >= i)
-                    {
-                        fr = line.Runs[j];
-                        x -= fr.Width;
-                        fr.XCoord = x;
-                        j--;
-                    }
-
-                    i = continueFrom;
-                }
-            }
-
-            // Work out final width
-            float totalWidth = -x - trailingWhitespaceWidth;
-
-            // Store content width
-            line.Width = totalWidth;
-
-            // Everything is currently laid out from 0 to the left, so we 
-            // need to shift right to make it left aligned
-            return totalWidth;
+            return fr.RunKind == FontRunKind.Ellipsis ? (int)_resolvedBaseDirection : _levels[fr.Start];
         }
 
         /// <summary>
