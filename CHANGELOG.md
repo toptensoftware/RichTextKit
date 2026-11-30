@@ -5,6 +5,16 @@ All notable changes to RichTextKit. For versions before 0.6.170, see the
 
 ## Next release
 
+### Fixed
+
+- Mixed-direction text with nested bidi levels was drawn in the wrong order,
+  e.g. a number after right-to-left text in a left-to-right paragraph. Runs
+  are now ordered by their bidi levels (UAX #9 rule L2) (#143)
+- Text with a `Style.TextDirection` override could be resolved in the wrong
+  direction, e.g. a right-to-left override in a left-to-right paragraph (#143)
+- Trailing whitespace inside a `Style.TextDirection` override could be counted
+  in the line width, affecting right and center alignment (#143)
+
 ## 0.6.175
 
 ### Fixed
