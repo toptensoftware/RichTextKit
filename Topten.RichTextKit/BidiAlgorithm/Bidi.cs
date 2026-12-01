@@ -1436,8 +1436,64 @@ namespace Topten.RichTextKit
         }
 
         /// <summary>
+        /// Checks if a range holds a paragraph separator, or is joined to one on either
+        /// side by nothing but neutrals.
+        /// </summary>
+        /// <param name="types">The Directionality types of the whole text</param>
+        /// <param name="start">The start of the range</param>
+        /// <param name="length">The length of the range</param>
+        /// <returns>True if the range reaches a paragraph separator</returns>
+        internal static bool ReachesParagraphSeparator(Slice<Directionality> types, int start, int length)
+        {
+            int end = start + length;
+
+            for (int i = start; i < end; i++)
+            {
+                if (types[i] == Directionality.B)
+                    return true;
+            }
+
+            int after = end;
+            while (after < types.Length && IsPlainNeutral(types[after]))
+                after++;
+            if (after < types.Length && types[after] == Directionality.B)
+                return true;
+
+            int before = start - 1;
+            while (before >= 0 && IsPlainNeutral(types[before]))
+                before--;
+            return before >= 0 && types[before] == Directionality.B;
+        }
+
+        /// <summary>
+        /// Check if a directionality is neutral in rules N1 and N2 when it is joined to an
+        /// override (a run of neutrals) by nothing but other such types. Separators and
+        /// terminators (CS, ES, ET) are only something else next to a number, and a
+        /// nonspacing mark takes the type of what is before it; a number isn't one of
+        /// these types, and neither is a paragraph separator or an isolate control.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static bool IsPlainNeutral(Directionality biditype)
+        {
+            switch (biditype)
+            {
+                case Directionality.S:
+                case Directionality.WS:
+                case Directionality.ON:
+                case Directionality.BN:
+                case Directionality.CS:
+                case Directionality.ES:
+                case Directionality.ET:
+                case Directionality.NSM:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
         /// Assign levels to any characters that would be have been
-        /// removed by rule X9.  The idea is to keep level runs together 
+        /// removed by rule X9.  The idea is to keep level runs together
         /// that would otherwise be broken by an interfering isolate/embedding
         /// control character.
         /// </summary>

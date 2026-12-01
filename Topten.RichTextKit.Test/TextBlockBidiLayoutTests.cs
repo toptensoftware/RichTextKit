@@ -131,6 +131,269 @@ namespace Topten.RichTextKit.Test
             }
         }
 
+        // A direction override in the paragraph's own direction is still embedded one level pair
+        // higher: UAX #9 rules X2 to X5b give a new embedding the least level of its direction
+        // *greater than* the current one, so a left-to-right override in a left-to-right
+        // paragraph is level 2, not 0. From outside the override is one neutral, which takes
+        // level 1 between the Hebrew words, so all three are reversed as one sequence, as in a
+        // browser with <span dir="ltr">.
+        [Fact]
+        void LeftToRightOverrideInLeftToRightParagraph()
+        {
+            // Arrange
+            var tb = new TextBlock() { BaseDirection = TextDirection.LTR };
+            tb.AddText("אבג ", PlainStyle);
+            tb.AddText("abc", OverrideStyle(TextDirection.LTR));
+            tb.AddText(" דהו", PlainStyle);
+            var text = "אבג abc דהו";
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "דהו", "abc", "אבג");
+        }
+
+        // The mirror case: a right-to-left override in a right-to-left paragraph is level 3, not
+        // 1. From outside it is one neutral, which takes level 2 between the Latin words, so the
+        // line reads "abc", the Hebrew, "def" from left to right, as in a browser with
+        // <span dir="rtl">.
+        [Fact]
+        void RightToLeftOverrideInRightToLeftParagraph()
+        {
+            // Arrange
+            var tb = new TextBlock() { BaseDirection = TextDirection.RTL };
+            tb.AddText("abc ", PlainStyle);
+            tb.AddText("אבג", OverrideStyle(TextDirection.RTL));
+            tb.AddText(" def", PlainStyle);
+            var text = "abc אבג def";
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "abc", "אבג", "def");
+        }
+
+        // An override is embedded relative to the level it has from outside, as one neutral: an
+        // isolate's LRI and PDI would be at that level. Where it touches opposite-direction text
+        // with same-direction text (or the paragraph's edge) on its other side, that is the
+        // paragraph level, so the two are not reversed together.
+
+        // Hebrew prefix attached to a Latin word.
+        [Fact]
+        void LeftToRightOverrideDirectlyAfterHebrewInLeftToRightParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.LTR,
+                new[] { Plain("ב"), Override("Windows", TextDirection.LTR), Plain(" xyz") },
+                "ב", "Windows", "xyz");
+        }
+
+        [Fact]
+        void LeftToRightOverrideDirectlyBeforeHebrewInLeftToRightParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.LTR,
+                new[] { Override("abc", TextDirection.LTR), Plain("אבג xyz") },
+                "abc", "אבג", "xyz");
+        }
+
+        [Fact]
+        void LatinDirectlyBeforeRightToLeftOverrideInRightToLeftParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.RTL,
+                new[] { Plain("abc"), Override("אבג", TextDirection.RTL), Plain(" דהו") },
+                "דהו", "אבג", "abc");
+        }
+
+        [Fact]
+        void NumberDirectlyBeforeRightToLeftOverrideInRightToLeftParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.RTL,
+                new[] { Plain("12"), Override("אבג", TextDirection.RTL), Plain(" דהו") },
+                "דהו", "אבג", "12");
+        }
+
+        [Fact]
+        void RightToLeftOverrideDirectlyBeforeLeftToRightOverrideInLeftToRightParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.LTR,
+                new[] { Override("אבג", TextDirection.RTL), Override("abc", TextDirection.LTR), Plain(" xyz") },
+                "אבג", "abc", "xyz");
+        }
+
+        [Fact]
+        void LeftToRightOverrideDirectlyBeforeRightToLeftOverrideInRightToLeftParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.RTL,
+                new[] { Override("abc", TextDirection.LTR), Override("אבג", TextDirection.RTL), Plain(" דהו") },
+                "דהו", "אבג", "abc");
+        }
+
+        // Each line is ordered on its own: an override that reaches a line break is at the
+        // paragraph level there, whatever is on the far side of the break. Without the break
+        // these overrides would be level 2, between the Hebrew words.
+        [Fact]
+        void LineBreakInsideOverride()
+        {
+            // Arrange
+            var text = "אבג abc\ndef דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc\ndef", TextDirection.LTR), Plain(" דהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "אבג", "abc");
+            AssertWordsInOrder(tb, text, "def", "דהו");
+        }
+
+        [Fact]
+        void LineBreakDirectlyAfterOverride()
+        {
+            // Arrange
+            var text = "אבג abc\nדהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain("\nדהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "אבג", "abc");
+        }
+
+        [Fact]
+        void LineBreakDirectlyBeforeOverride()
+        {
+            // Arrange
+            var text = "אבג\nabc דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג\n"), Override("abc", TextDirection.LTR), Plain(" דהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "abc", "דהו");
+        }
+
+        // Neutrals between an override and a line break don't keep it from the break.
+        // That includes punctuation that is only neutral away from a number (separators and
+        // terminators: ". , : / + - % $ #") and combining marks after a neutral.
+        [Theory]
+        [InlineData(" !")]
+        [InlineData(".")]
+        [InlineData(",")]
+        [InlineData(":")]
+        [InlineData("/")]
+        [InlineData("-")]
+        [InlineData("+")]
+        [InlineData("%")]
+        [InlineData(" $ ")]
+        [InlineData("!́")]
+        void NeutralsBetweenOverrideAndLineBreak(string neutrals)
+        {
+            // Arrange
+            var text = "אבג abc" + neutrals + "\nדהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain(neutrals + "\nדהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "אבג", "abc");
+        }
+
+        [Theory]
+        [InlineData("! ")]
+        [InlineData("- ")]
+        [InlineData(". ")]
+        [InlineData("+")]
+        [InlineData("% ")]
+        [InlineData("!́ ")]
+        void NeutralsBetweenLineBreakAndOverride(string neutrals)
+        {
+            // Arrange
+            var text = "אבג\n" + neutrals + "abc דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג\n" + neutrals), Override("abc", TextDirection.LTR), Plain(" דהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "abc", "דהו");
+        }
+
+        // A number between an override and a line break does keep it from the break, like
+        // strong text: the override is between the Hebrew and the number on its own line, so
+        // it is level 2 and is reversed with them.
+        [Theory]
+        [InlineData(" 5")]
+        [InlineData(" 5%")]
+        [InlineData(" $5")]
+        [InlineData("-5")]
+        void NumberBetweenOverrideAndLineBreak(string number)
+        {
+            // Arrange
+            var text = "אבג abc" + number + "\nדהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain(number + "\nדהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "abc", "אבג");
+        }
+
+        [Theory]
+        [InlineData("5 ")]
+        [InlineData("5% ")]
+        [InlineData("5- ")]
+        void NumberBetweenLineBreakAndOverride(string number)
+        {
+            // Arrange
+            var text = "אבג\n" + number + "abc דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג\n" + number), Override("abc", TextDirection.LTR), Plain(" דהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "דהו", "abc");
+        }
+
+        // Strong text between an override and a line break does: the override is still between
+        // two Hebrew words on its own line, so it is level 2 and all three are reversed as one
+        // sequence.
+        [Fact]
+        void StrongTextBetweenOverrideAndLineBreak()
+        {
+            // Arrange
+            var text = "אבג abc דהו\nזחט";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain(" דהו\nזחט"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "דהו", "abc", "אבג");
+        }
+
+        // The mirror of LineBreakInsideOverride: without the break the override would be level 3,
+        // between the Latin words.
+        [Fact]
+        void LineBreakInsideRightToLeftOverrideInRightToLeftParagraph()
+        {
+            // Arrange
+            var text = "abc אבג\nדהו def";
+            var tb = CreateTextBlock(TextDirection.RTL, Plain("abc "), Override("אבג\nדהו", TextDirection.RTL), Plain(" def"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "אבג", "abc");
+            AssertWordsInOrder(tb, text, "def", "דהו");
+        }
+
         // Rule L1 puts whitespace at the end of the paragraph at the paragraph level, even inside
         // an override: the spaces after "abc" hang off the left end of the right-to-left line.
         [Fact]
@@ -206,6 +469,36 @@ namespace Topten.RichTextKit.Test
             var tb = new TextBlock() { BaseDirection = baseDirection };
             tb.AddText(text, PlainStyle);
             return tb;
+        }
+
+        static (string Text, Style Style) Plain(string text)
+        {
+            return (text, PlainStyle);
+        }
+
+        static (string Text, Style Style) Override(string text, TextDirection direction)
+        {
+            return (text, OverrideStyle(direction));
+        }
+
+        static TextBlock CreateTextBlock(TextDirection baseDirection, params (string Text, Style Style)[] parts)
+        {
+            var tb = new TextBlock() { BaseDirection = baseDirection };
+            foreach (var part in parts)
+                tb.AddText(part.Text, part.Style);
+            return tb;
+        }
+
+        static void AssertPartsLeftToRight(TextDirection baseDirection, (string Text, Style Style)[] parts, params string[] words)
+        {
+            // Arrange
+            var tb = CreateTextBlock(baseDirection, parts);
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, string.Concat(parts.Select(p => p.Text)), words);
         }
 
         static float MeasureWidth(TextDirection baseDirection, string text)
