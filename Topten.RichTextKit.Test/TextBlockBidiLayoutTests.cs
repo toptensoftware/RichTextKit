@@ -275,6 +275,69 @@ namespace Topten.RichTextKit.Test
             AssertWordsInOrder(tb, text, "abc", "דהו");
         }
 
+        // Neutrals between an override and a line break don't keep it from the break.
+        [Fact]
+        void NeutralsBetweenOverrideAndLineBreak()
+        {
+            // Arrange
+            var text = "אבג abc !\nדהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain(" !\nדהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "אבג", "abc");
+        }
+
+        [Fact]
+        void NeutralsBetweenLineBreakAndOverride()
+        {
+            // Arrange
+            var text = "אבג\n! abc דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג\n! "), Override("abc", TextDirection.LTR), Plain(" דהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "abc", "דהו");
+        }
+
+        // Strong text between an override and a line break does: the override is still between
+        // two Hebrew words on its own line, so it is level 2 and all three are reversed as one
+        // sequence.
+        [Fact]
+        void StrongTextBetweenOverrideAndLineBreak()
+        {
+            // Arrange
+            var text = "אבג abc דהו\nזחט";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain(" דהו\nזחט"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "דהו", "abc", "אבג");
+        }
+
+        // The mirror of LineBreakInsideOverride: without the break the override would be level 3,
+        // between the Latin words.
+        [Fact]
+        void LineBreakInsideRightToLeftOverrideInRightToLeftParagraph()
+        {
+            // Arrange
+            var text = "abc אבג\nדהו def";
+            var tb = CreateTextBlock(TextDirection.RTL, Plain("abc "), Override("אבג\nדהו", TextDirection.RTL), Plain(" def"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "אבג", "abc");
+            AssertWordsInOrder(tb, text, "def", "דהו");
+        }
+
         // Rule L1 puts whitespace at the end of the paragraph at the paragraph level, even inside
         // an override: the spaces after "abc" hang off the left end of the right-to-left line.
         [Fact]
