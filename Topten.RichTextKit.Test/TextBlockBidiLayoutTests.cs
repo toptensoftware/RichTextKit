@@ -175,6 +175,106 @@ namespace Topten.RichTextKit.Test
             AssertWordsInOrder(tb, text, "abc", "אבג", "def");
         }
 
+        // An override is embedded relative to the level it has from outside, as one neutral: an
+        // isolate's LRI and PDI would be at that level. Where it touches opposite-direction text
+        // with same-direction text (or the paragraph's edge) on its other side, that is the
+        // paragraph level, so the two are not reversed together.
+
+        // Hebrew prefix attached to a Latin word.
+        [Fact]
+        void LeftToRightOverrideDirectlyAfterHebrewInLeftToRightParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.LTR,
+                new[] { Plain("ב"), Override("Windows", TextDirection.LTR), Plain(" xyz") },
+                "ב", "Windows", "xyz");
+        }
+
+        [Fact]
+        void LeftToRightOverrideDirectlyBeforeHebrewInLeftToRightParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.LTR,
+                new[] { Override("abc", TextDirection.LTR), Plain("אבג xyz") },
+                "abc", "אבג", "xyz");
+        }
+
+        [Fact]
+        void LatinDirectlyBeforeRightToLeftOverrideInRightToLeftParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.RTL,
+                new[] { Plain("abc"), Override("אבג", TextDirection.RTL), Plain(" דהו") },
+                "דהו", "אבג", "abc");
+        }
+
+        [Fact]
+        void NumberDirectlyBeforeRightToLeftOverrideInRightToLeftParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.RTL,
+                new[] { Plain("12"), Override("אבג", TextDirection.RTL), Plain(" דהו") },
+                "דהו", "אבג", "12");
+        }
+
+        [Fact]
+        void RightToLeftOverrideDirectlyBeforeLeftToRightOverrideInLeftToRightParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.LTR,
+                new[] { Override("אבג", TextDirection.RTL), Override("abc", TextDirection.LTR), Plain(" xyz") },
+                "אבג", "abc", "xyz");
+        }
+
+        [Fact]
+        void LeftToRightOverrideDirectlyBeforeRightToLeftOverrideInRightToLeftParagraph()
+        {
+            AssertPartsLeftToRight(TextDirection.RTL,
+                new[] { Override("abc", TextDirection.LTR), Override("אבג", TextDirection.RTL), Plain(" דהו") },
+                "דהו", "אבג", "abc");
+        }
+
+        // Each line is ordered on its own: an override that reaches a line break is at the
+        // paragraph level there, whatever is on the far side of the break. Without the break
+        // these overrides would be level 2, between the Hebrew words.
+        [Fact]
+        void LineBreakInsideOverride()
+        {
+            // Arrange
+            var text = "אבג abc\ndef דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc\ndef", TextDirection.LTR), Plain(" דהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "אבג", "abc");
+            AssertWordsInOrder(tb, text, "def", "דהו");
+        }
+
+        [Fact]
+        void LineBreakDirectlyAfterOverride()
+        {
+            // Arrange
+            var text = "אבג abc\nדהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain("\nדהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "אבג", "abc");
+        }
+
+        [Fact]
+        void LineBreakDirectlyBeforeOverride()
+        {
+            // Arrange
+            var text = "אבג\nabc דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג\n"), Override("abc", TextDirection.LTR), Plain(" דהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "abc", "דהו");
+        }
+
         // Rule L1 puts whitespace at the end of the paragraph at the paragraph level, even inside
         // an override: the spaces after "abc" hang off the left end of the right-to-left line.
         [Fact]
@@ -250,6 +350,36 @@ namespace Topten.RichTextKit.Test
             var tb = new TextBlock() { BaseDirection = baseDirection };
             tb.AddText(text, PlainStyle);
             return tb;
+        }
+
+        static (string Text, Style Style) Plain(string text)
+        {
+            return (text, PlainStyle);
+        }
+
+        static (string Text, Style Style) Override(string text, TextDirection direction)
+        {
+            return (text, OverrideStyle(direction));
+        }
+
+        static TextBlock CreateTextBlock(TextDirection baseDirection, params (string Text, Style Style)[] parts)
+        {
+            var tb = new TextBlock() { BaseDirection = baseDirection };
+            foreach (var part in parts)
+                tb.AddText(part.Text, part.Style);
+            return tb;
+        }
+
+        static void AssertPartsLeftToRight(TextDirection baseDirection, (string Text, Style Style)[] parts, params string[] words)
+        {
+            // Arrange
+            var tb = CreateTextBlock(baseDirection, parts);
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, string.Concat(parts.Select(p => p.Text)), words);
         }
 
         static float MeasureWidth(TextDirection baseDirection, string text)

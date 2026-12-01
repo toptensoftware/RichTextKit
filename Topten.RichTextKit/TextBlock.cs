@@ -1141,8 +1141,14 @@ namespace Topten.RichTextKit
                         if (sr.Style.TextDirection == TextDirection.Auto)
                             continue;
 
-                        // Change the range to neutral with no brackets
-                        _bidiData.Types.SubSlice(sr.Start, sr.Length).Fill(Directionality.ON);
+                        // Change the range to neutral with no brackets, keeping paragraph
+                        // separators so the levels around them can be corrected below
+                        var runTypes = _bidiData.Types.SubSlice(sr.Start, sr.Length);
+                        for (int j = 0; j < runTypes.Length; j++)
+                        {
+                            if (runTypes[j] != Directionality.B)
+                                runTypes[j] = Directionality.ON;
+                        }
                         _bidiData.PairedBracketTypes.SubSlice(sr.Start, sr.Length).Fill(PairedBracketType.n);
                     }
                 }
@@ -1160,6 +1166,20 @@ namespace Topten.RichTextKit
                 // Now process the embedded runs
                 if (_hasTextDirectionOverrides)
                 {
+                    // The pass above resolved the whole text as one paragraph, so the text
+                    // beyond a line break can affect a (neutral) override on this side of it.
+                    // Each line is ordered on its own, and a neutral at the edge of a
+                    // paragraph is at the paragraph level.
+                    for (int i = 0; i < _styleRuns.Count; i++)
+                    {
+                        var sr = _styleRuns[i];
+                        if (sr.Style.TextDirection == TextDirection.Auto)
+                            continue;
+
+                        if (Bidi.ReachesParagraphSeparator(_bidiData.Types, sr.Start, sr.Length))
+                            resolvedLevels.SubSlice(sr.Start, sr.Length).Fill(paragraphLevel);
+                    }
+
                     // Restore types
                     _bidiData.RestoreTypes();
 
@@ -1183,11 +1203,14 @@ namespace Topten.RichTextKit
                         var levels = _bidiData.GetTempLevelBuffer(sr.Length);
                         bidi.Process(types, pbts, pbvs, overrideLevel, _bidiData.HasBrackets, _bidiData.HasEmbeddings, _bidiData.HasIsolates, levels);
 
-                        // Embed it in this paragraph: raise its levels so its base level is the
-                        // least level with its direction greater than the paragraph level
-                        // (UAX #9 rules X2 to X5b). That is +2 for an override in the
-                        // paragraph's own direction.
-                        sbyte embeddedLevel = (sbyte)(paragraphLevel + 2 - ((paragraphLevel ^ overrideLevel) & 1));
+                        // Embed it where the first pass put it as a neutral, which is the level
+                        // an isolate's LRI and PDI would have: raise its levels so its base
+                        // level is the lowest one at or above that level with its direction.
+                        // Between two runs of opposite-direction text the neutral took their
+                        // level, so the override ends up above the paragraph level even when
+                        // it has the paragraph's own direction.
+                        var outerLevel = resolvedLevels[sr.Start];
+                        sbyte embeddedLevel = (sbyte)(outerLevel + ((outerLevel ^ overrideLevel) & 1));
                         sbyte raise = (sbyte)(embeddedLevel - overrideLevel);
                         var runLevels = resolvedLevels.SubSlice(sr.Start, sr.Length);
                         for (int j = 0; j < levels.Length; j++)
