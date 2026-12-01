@@ -276,12 +276,24 @@ namespace Topten.RichTextKit.Test
         }
 
         // Neutrals between an override and a line break don't keep it from the break.
-        [Fact]
-        void NeutralsBetweenOverrideAndLineBreak()
+        // That includes punctuation that is only neutral away from a number (separators and
+        // terminators: ". , : / + - % $ #") and combining marks after a neutral.
+        [Theory]
+        [InlineData(" !")]
+        [InlineData(".")]
+        [InlineData(",")]
+        [InlineData(":")]
+        [InlineData("/")]
+        [InlineData("-")]
+        [InlineData("+")]
+        [InlineData("%")]
+        [InlineData(" $ ")]
+        [InlineData("!́")]
+        void NeutralsBetweenOverrideAndLineBreak(string neutrals)
         {
             // Arrange
-            var text = "אבג abc !\nדהו";
-            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain(" !\nדהו"));
+            var text = "אבג abc" + neutrals + "\nדהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain(neutrals + "\nדהו"));
 
             // Act
             tb.Layout();
@@ -290,18 +302,62 @@ namespace Topten.RichTextKit.Test
             AssertWordsInOrder(tb, text, "אבג", "abc");
         }
 
-        [Fact]
-        void NeutralsBetweenLineBreakAndOverride()
+        [Theory]
+        [InlineData("! ")]
+        [InlineData("- ")]
+        [InlineData(". ")]
+        [InlineData("+")]
+        [InlineData("% ")]
+        [InlineData("!́ ")]
+        void NeutralsBetweenLineBreakAndOverride(string neutrals)
         {
             // Arrange
-            var text = "אבג\n! abc דהו";
-            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג\n! "), Override("abc", TextDirection.LTR), Plain(" דהו"));
+            var text = "אבג\n" + neutrals + "abc דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג\n" + neutrals), Override("abc", TextDirection.LTR), Plain(" דהו"));
 
             // Act
             tb.Layout();
 
             // Assert
             AssertWordsInOrder(tb, text, "abc", "דהו");
+        }
+
+        // A number between an override and a line break does keep it from the break, like
+        // strong text: the override is between the Hebrew and the number on its own line, so
+        // it is level 2 and is reversed with them.
+        [Theory]
+        [InlineData(" 5")]
+        [InlineData(" 5%")]
+        [InlineData(" $5")]
+        [InlineData("-5")]
+        void NumberBetweenOverrideAndLineBreak(string number)
+        {
+            // Arrange
+            var text = "אבג abc" + number + "\nדהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain(number + "\nדהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "abc", "אבג");
+        }
+
+        [Theory]
+        [InlineData("5 ")]
+        [InlineData("5% ")]
+        [InlineData("5- ")]
+        void NumberBetweenLineBreakAndOverride(string number)
+        {
+            // Arrange
+            var text = "אבג\n" + number + "abc דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג\n" + number), Override("abc", TextDirection.LTR), Plain(" דהו"));
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "דהו", "abc");
         }
 
         // Strong text between an override and a line break does: the override is still between

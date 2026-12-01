@@ -1466,8 +1466,11 @@ namespace Topten.RichTextKit
         }
 
         /// <summary>
-        /// Check if a directionality is neutral in rules N1 and N2 whatever is around it
-        /// (so not a paragraph separator or an isolate control)
+        /// Check if a directionality is neutral in rules N1 and N2 when it is joined to an
+        /// override (a run of neutrals) by nothing but other such types. Separators and
+        /// terminators (CS, ES, ET) are only something else next to a number, and a
+        /// nonspacing mark takes the type of what is before it; a number isn't one of
+        /// these types, and neither is a paragraph separator or an isolate control.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static bool IsPlainNeutral(Directionality biditype)
@@ -1478,6 +1481,10 @@ namespace Topten.RichTextKit
                 case Directionality.WS:
                 case Directionality.ON:
                 case Directionality.BN:
+                case Directionality.CS:
+                case Directionality.ES:
+                case Directionality.ET:
+                case Directionality.NSM:
                     return true;
                 default:
                     return false;
