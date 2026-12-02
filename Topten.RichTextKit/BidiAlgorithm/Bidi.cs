@@ -67,6 +67,84 @@ namespace Topten.RichTextKit
         }
 
         /// <summary>
+        /// Process data from a BidiData instance that may hold several paragraphs, each
+        /// ending with a paragraph separator, and resolve each of them on its own (rule P1).
+        /// They all get the same paragraph embedding level: the one the data was given or,
+        /// if that is auto (2), the one the first strong character outside an isolate gives
+        /// (rules P2 and P3 applied to the whole data, as a higher-level protocol may, HL1).
+        /// </summary>
+        /// <param name="data">The data to process</param>
+        /// <param name="levels">Receives the resolved level of each entry in the data</param>
+        /// <returns>The paragraph embedding level</returns>
+        public sbyte ProcessParagraphs(BidiData data, Slice<sbyte> levels)
+        {
+            var types = data.Types;
+            var paragraphLevel = data.ParagraphEmbeddingLevel == 2 ? FirstStrongLevel(types) : data.ParagraphEmbeddingLevel;
+
+            int start = 0;
+            while (start < types.Length)
+            {
+                int end = start;
+                while (end < types.Length && types[end] != Directionality.B)
+                    end++;
+                if (end < types.Length)
+                    end++;
+
+                int length = end - start;
+                Process(types.SubSlice(start, length),
+                    data.PairedBracketTypes.SubSlice(start, length),
+                    data.PairedBracketValues.SubSlice(start, length),
+                    paragraphLevel, data.HasBrackets, data.HasEmbeddings, data.HasIsolates,
+                    levels.SubSlice(start, length));
+                start = end;
+            }
+
+            _paragraphEmbeddingLevel = paragraphLevel;
+            return paragraphLevel;
+        }
+
+        /// <summary>
+        /// Rules P2 and P3 over several paragraphs: the level of the first strong character
+        /// outside an isolate. An isolate ends at the end of its paragraph if it has no PDI.
+        /// </summary>
+        static sbyte FirstStrongLevel(Slice<Directionality> types)
+        {
+            int isolateDepth = 0;
+            for (int i = 0; i < types.Length; i++)
+            {
+                switch (types[i])
+                {
+                    case Directionality.L:
+                        if (isolateDepth == 0)
+                            return 0;
+                        break;
+
+                    case Directionality.R:
+                    case Directionality.AL:
+                        if (isolateDepth == 0)
+                            return 1;
+                        break;
+
+                    case Directionality.LRI:
+                    case Directionality.RLI:
+                    case Directionality.FSI:
+                        isolateDepth++;
+                        break;
+
+                    case Directionality.PDI:
+                        if (isolateDepth > 0)
+                            isolateDepth--;
+                        break;
+
+                    case Directionality.B:
+                        isolateDepth = 0;
+                        break;
+                }
+            }
+            return 0;
+        }
+
+        /// <summary>
         /// Processes Bidi Data
         /// </summary>
         /// <param name="levels">Receives the resolved level of each code point; every entry is written</param>
@@ -1432,62 +1510,6 @@ namespace Topten.RichTextKit
                 {
                     break;
                 }
-            }
-        }
-
-        /// <summary>
-        /// Checks if a range holds a paragraph separator, or is joined to one on either
-        /// side by nothing but neutrals.
-        /// </summary>
-        /// <param name="types">The Directionality types of the whole text</param>
-        /// <param name="start">The start of the range</param>
-        /// <param name="length">The length of the range</param>
-        /// <returns>True if the range reaches a paragraph separator</returns>
-        internal static bool ReachesParagraphSeparator(Slice<Directionality> types, int start, int length)
-        {
-            int end = start + length;
-
-            for (int i = start; i < end; i++)
-            {
-                if (types[i] == Directionality.B)
-                    return true;
-            }
-
-            int after = end;
-            while (after < types.Length && IsPlainNeutral(types[after]))
-                after++;
-            if (after < types.Length && types[after] == Directionality.B)
-                return true;
-
-            int before = start - 1;
-            while (before >= 0 && IsPlainNeutral(types[before]))
-                before--;
-            return before >= 0 && types[before] == Directionality.B;
-        }
-
-        /// <summary>
-        /// Check if a directionality is neutral in rules N1 and N2 when it is joined to an
-        /// override (a run of neutrals) by nothing but other such types. Separators and
-        /// terminators (CS, ES, ET) are only something else next to a number, and a
-        /// nonspacing mark takes the type of what is before it; a number isn't one of
-        /// these types, and neither is a paragraph separator or an isolate control.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static bool IsPlainNeutral(Directionality biditype)
-        {
-            switch (biditype)
-            {
-                case Directionality.S:
-                case Directionality.WS:
-                case Directionality.ON:
-                case Directionality.BN:
-                case Directionality.CS:
-                case Directionality.ES:
-                case Directionality.ET:
-                case Directionality.NSM:
-                    return true;
-                default:
-                    return false;
             }
         }
 

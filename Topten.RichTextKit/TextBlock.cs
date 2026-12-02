@@ -174,9 +174,17 @@ namespace Topten.RichTextKit
         }
 
         /// <summary>
-        /// The base directionality of this text block (whether text is laid out 
+        /// The base directionality of this text block (whether text is laid out
         /// left to right, or right to left)
         /// </summary>
+        /// <remarks>
+        /// Each paragraph of the text (up to a line break or other paragraph separator)
+        /// is ordered on its own, but all of them have this direction. With
+        /// <see cref="TextDirection.Auto"/> it is taken from the first strong character of
+        /// the whole text block (outside isolates), and used for every paragraph in it. For
+        /// a direction per paragraph, use a text block per paragraph, as
+        /// <see cref="RichString.Paragraph"/> and the editor's text document do.
+        /// </remarks>
         public TextDirection BaseDirection
         {
             get => _baseDirection;
@@ -1125,102 +1133,21 @@ namespace Topten.RichTextKit
                 // Break supplied text into directionality runs
                 _bidiData.Init(_codePoints.AsSlice(), (sbyte)_baseDirection);
 
-                // If we have embedded directional overrides then change those
-                // ranges to neutral
+                // A text direction override is laid out as an isolate, like <span dir>
                 if (_hasTextDirectionOverrides)
-                {
-                    // Save types
-                    _bidiData.SaveTypes();
+                    _bidiData.InsertIsolates(_styleRuns);
 
-                    for (int i = 0; i < _styleRuns.Count; i++)
-                    {
-                        // Get the run
-                        var sr = _styleRuns[i];
-
-                        // Does it have a direction override?
-                        if (sr.Style.TextDirection == TextDirection.Auto)
-                            continue;
-
-                        // Change the range to neutral with no brackets, keeping paragraph
-                        // separators so the levels around them can be corrected below
-                        var runTypes = _bidiData.Types.SubSlice(sr.Start, sr.Length);
-                        for (int j = 0; j < runTypes.Length; j++)
-                        {
-                            if (runTypes[j] != Directionality.B)
-                                runTypes[j] = Directionality.ON;
-                        }
-                        _bidiData.PairedBracketTypes.SubSlice(sr.Start, sr.Length).Fill(PairedBracketType.n);
-                    }
-                }
-
-                // Process bidi, straight into the levels kept for line layout, which
-                // orders runs by them (UAX #9 rule L2)
-                _levels.Clear();
-                var resolvedLevels = _levels.Add(_codePoints.Length, false);
-                bidi.Process(_bidiData, resolvedLevels);
-
-                // Get resolved direction
-                var paragraphLevel = (sbyte)bidi.ResolvedParagraphEmbeddingLevel;
+                // Process bidi, one paragraph at a time
+                var dataLevels = _bidiData.GetTempLevelBuffer(_bidiData.Types.Length);
+                var paragraphLevel = bidi.ProcessParagraphs(_bidiData, dataLevels);
                 _resolvedBaseDirection = (TextDirection)paragraphLevel;
 
-                // Now process the embedded runs
-                if (_hasTextDirectionOverrides)
-                {
-                    // The pass above resolved the whole text as one paragraph, so the text
-                    // beyond a line break can affect a (neutral) override on this side of it.
-                    // Each line is ordered on its own, and a neutral at the edge of a
-                    // paragraph is at the paragraph level.
-                    for (int i = 0; i < _styleRuns.Count; i++)
-                    {
-                        var sr = _styleRuns[i];
-                        if (sr.Style.TextDirection == TextDirection.Auto)
-                            continue;
-
-                        if (Bidi.ReachesParagraphSeparator(_bidiData.Types, sr.Start, sr.Length))
-                            resolvedLevels.SubSlice(sr.Start, sr.Length).Fill(paragraphLevel);
-                    }
-
-                    // Restore types
-                    _bidiData.RestoreTypes();
-
-                    // Process each run individually
-                    for (int i = 0; i < _styleRuns.Count; i++)
-                    {
-                        // Get the run
-                        var sr = _styleRuns[i];
-
-                        // Does it have a direction override?
-                        if (sr.Style.TextDirection == TextDirection.Auto)
-                            continue;
-
-                        // Get the style run bidi data
-                        var types = _bidiData.Types.SubSlice(sr.Start, sr.Length);
-                        var pbts = _bidiData.PairedBracketTypes.SubSlice(sr.Start, sr.Length);
-                        var pbvs = _bidiData.PairedBracketValues.SubSlice(sr.Start, sr.Length);
-
-                        // Resolve this style run as a paragraph of its own
-                        var overrideLevel = (sbyte)sr.Style.TextDirection;
-                        var levels = _bidiData.GetTempLevelBuffer(sr.Length);
-                        bidi.Process(types, pbts, pbvs, overrideLevel, _bidiData.HasBrackets, _bidiData.HasEmbeddings, _bidiData.HasIsolates, levels);
-
-                        // Embed it where the first pass put it as a neutral, which is the level
-                        // an isolate's LRI and PDI would have: raise its levels so its base
-                        // level is the lowest one at or above that level with its direction.
-                        // Between two runs of opposite-direction text the neutral took their
-                        // level, so the override ends up above the paragraph level even when
-                        // it has the paragraph's own direction.
-                        var outerLevel = resolvedLevels[sr.Start];
-                        sbyte embeddedLevel = (sbyte)(outerLevel + ((outerLevel ^ overrideLevel) & 1));
-                        sbyte raise = (sbyte)(embeddedLevel - overrideLevel);
-                        var runLevels = resolvedLevels.SubSlice(sr.Start, sr.Length);
-                        for (int j = 0; j < levels.Length; j++)
-                            runLevels[j] = (sbyte)(levels[j] + raise);
-                    }
-
-                    // Each run's own pass applied rule L1 at its own end, so apply it again
-                    // to the whole paragraph
-                    Bidi.ResetWhitespaceLevels(_bidiData.Types, resolvedLevels, paragraphLevel);
-                }
+                // Keep the levels of the code points and of the isolates between them for
+                // line layout, which orders runs by them (UAX #9 rule L2)
+                _levels.Clear();
+                _isolateLevels.Clear();
+                var resolvedLevels = _levels.Add(_codePoints.Length, false);
+                _bidiData.GetCodePointLevels(dataLevels, resolvedLevels, _isolateLevels.Add(_codePoints.Length, false));
 
                 // Get the list of directional runs
                 var bidiRuns = _bidiRuns;
@@ -1335,9 +1262,16 @@ namespace Topten.RichTextKit
         Buffer<sbyte> _levels = new Buffer<sbyte>();
 
         /// <summary>
-        /// Re-usable list for the runs of a line in visual order
+        /// For each code point, the lowest level of the isolates inserted for text direction
+        /// overrides directly before it (or BidiData.NoIsolate), as line layout needs it
         /// </summary>
-        List<FontRun> _visualRuns = new List<FontRun>();
+        Buffer<sbyte> _isolateLevels = new Buffer<sbyte>();
+
+        /// <summary>
+        /// Re-usable list for the runs of a line in visual order, with their levels. An item
+        /// without a run is an isolate between two runs.
+        /// </summary>
+        List<(FontRun Run, int Level)> _visualRuns = new List<(FontRun Run, int Level)>();
 
         /// <summary>
         /// Adds a run of single font text
@@ -1763,7 +1697,8 @@ namespace Topten.RichTextKit
         /// <returns>A final x-adjustment to be applied to the line's font runs</returns>
         private float LayoutLineByLevel(TextLine line)
         {
-            // Runs in logical order, and their highest and lowest odd levels
+            // Runs in logical order, with the isolates inserted for text direction overrides
+            // between them (as items without a run), and their highest and lowest odd levels
             var runs = _visualRuns;
             runs.Clear();
             int highestLevel = 0;
@@ -1771,11 +1706,9 @@ namespace Topten.RichTextKit
             for (int i = 0; i < line.Runs.Count; i++)
             {
                 var fr = line.Runs[i];
-                runs.Add(fr);
-                int level = LevelOf(fr);
-                highestLevel = Math.Max(highestLevel, level);
-                if ((level & 1) != 0)
-                    lowestOddLevel = Math.Min(lowestOddLevel, level);
+                if (i > 0 && fr.RunKind != FontRunKind.Ellipsis && _isolateLevels[fr.Start] != BidiData.NoIsolate)
+                    AddRun(null, _isolateLevels[fr.Start]);
+                AddRun(fr, LevelOf(fr));
             }
 
             // From the highest level down to the lowest odd one, reverse every sequence
@@ -1784,11 +1717,11 @@ namespace Topten.RichTextKit
             {
                 for (int i = 0; i < runs.Count; i++)
                 {
-                    if (LevelOf(runs[i]) < level)
+                    if (runs[i].Level < level)
                         continue;
 
                     int j = i;
-                    while (j + 1 < runs.Count && LevelOf(runs[j + 1]) >= level)
+                    while (j + 1 < runs.Count && runs[j + 1].Level >= level)
                         j++;
 
                     runs.Reverse(i, j - i + 1);
@@ -1801,7 +1734,9 @@ namespace Topten.RichTextKit
             float trailingWhitespaceWidth = 0;
             for (int i = 0; i < runs.Count; i++)
             {
-                var fr = runs[i];
+                var fr = runs[i].Run;
+                if (fr == null)
+                    continue;
                 fr.XCoord = x;
                 x += fr.Width;
 
@@ -1816,6 +1751,14 @@ namespace Topten.RichTextKit
             // Trailing whitespace is at the paragraph level, so in a right-to-left
             // paragraph it comes first: shift it out to the left of the content
             return _resolvedBaseDirection == TextDirection.RTL ? -trailingWhitespaceWidth : 0;
+
+            void AddRun(FontRun fr, int level)
+            {
+                runs.Add((fr, level));
+                highestLevel = Math.Max(highestLevel, level);
+                if ((level & 1) != 0)
+                    lowestOddLevel = Math.Min(lowestOddLevel, level);
+            }
         }
 
         /// <summary>

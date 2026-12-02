@@ -192,9 +192,7 @@ namespace Topten.RichTextKit
             set { CheckNotSealed(); _fontVariant = value; }
         }
 
-        /// <summary>
-        /// Text direction override for this span
-        /// </summary>
+        /// <inheritdoc />
         public TextDirection TextDirection
         {
             get => _textDirection;

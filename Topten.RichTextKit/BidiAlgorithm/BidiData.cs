@@ -66,6 +66,7 @@ namespace Topten.RichTextKit
 
             _paragraphPositions.Clear();
             _paragraphEmbeddingLevel = paragraphEmbeddingLevel;
+            _hasInsertedIsolates = false;
 
             // Resolve the directionality, paired bracket type and paired bracket values for
             // all code points
@@ -144,56 +145,126 @@ namespace Topten.RichTextKit
                 return codePoint;
         }
 
-        /// <summary>
-        /// Get the length of the data held by the BidiData
-        /// </summary>
-        public int Length => _types.Length;
-
         Buffer<Directionality> _types;
         Buffer<PairedBracketType> _pairedBracketTypes;
         Buffer<int> _pairedBracketValues;
-        Buffer<Directionality> _savedTypes;
-        Buffer<PairedBracketType> _savedPairedBracketTypes;
-        
+
         /// <summary>
-        /// Save the Types and PairedBracketTypes of this bididata 
+        /// The isolate level of a code point with no isolate control directly before it
         /// </summary>
-        /// <remarks>
-        /// This is used when processing embedded style runs with 
-        /// directionality overrides.  TextBlock saves the data,
-        /// overrides the style runs to neutral, processes the bidi
-        /// data for the entire paragraph and then restores this data
-        /// before processing the embedded runs.
-        /// </remarks>
-        public void SaveTypes()
+        public const sbyte NoIsolate = sbyte.MaxValue;
+
+        // The data with isolate controls inserted, and the index in it of each code point
+        Buffer<Directionality> _isolatedTypes;
+        Buffer<PairedBracketType> _isolatedPairedBracketTypes;
+        Buffer<int> _isolatedPairedBracketValues;
+        Buffer<int> _codePointPositions;
+        bool _hasInsertedIsolates;
+
+        /// <summary>
+        /// Puts each text direction override in an isolate: an LRI or RLI before it and a
+        /// PDI after it, which is how a browser treats &lt;span dir&gt;. Consecutive runs with
+        /// the same direction share one isolate, and an override that holds a paragraph
+        /// separator has one on each side of it. After this, the data holds the isolate
+        /// controls as well as the code points.
+        /// </summary>
+        /// <param name="styleRuns">The style runs of the text, in order, covering all of it</param>
+        public void InsertIsolates(IReadOnlyList<StyleRun> styleRuns)
         {
-            // Make sure we have a buffer
-            if (_savedTypes == null)
+            if (_isolatedTypes == null)
             {
-                _savedTypes = new Buffer<Directionality>();
-                _savedPairedBracketTypes = new Buffer<PairedBracketType>();
+                _isolatedTypes = new Buffer<Directionality>();
+                _isolatedPairedBracketTypes = new Buffer<PairedBracketType>();
+                _isolatedPairedBracketValues = new Buffer<int>();
+                _codePointPositions = new Buffer<int>();
+            }
+            _isolatedTypes.Clear();
+            _isolatedPairedBracketTypes.Clear();
+            _isolatedPairedBracketValues.Clear();
+            _codePointPositions.Clear();
+            var positions = _codePointPositions.Add(_types.Length, false);
+
+            var open = TextDirection.Auto;
+            for (int r = 0; r < styleRuns.Count; r++)
+            {
+                var styleRun = styleRuns[r];
+                var direction = styleRun.Style.TextDirection;
+                if (direction != open)
+                    CloseIsolate();
+
+                for (int i = styleRun.Start; i < styleRun.End; i++)
+                {
+                    if (_types[i] == Directionality.B)
+                        CloseIsolate();
+                    else if (direction != open)
+                    {
+                        Append(direction == TextDirection.LTR ? Directionality.LRI : Directionality.RLI, PairedBracketType.n, 0);
+                        open = direction;
+                    }
+
+                    positions[i] = _isolatedTypes.Length;
+                    Append(_types[i], _pairedBracketTypes[i], _pairedBracketValues[i]);
+                }
+            }
+            CloseIsolate();
+
+            Types = _isolatedTypes.AsSlice();
+            PairedBracketTypes = _isolatedPairedBracketTypes.AsSlice();
+            PairedBracketValues = _isolatedPairedBracketValues.AsSlice();
+            _hasIsolates = true;
+            _hasInsertedIsolates = true;
+
+            void CloseIsolate()
+            {
+                if (open != TextDirection.Auto)
+                    Append(Directionality.PDI, PairedBracketType.n, 0);
+                open = TextDirection.Auto;
+            }
+        }
+
+        void Append(Directionality type, PairedBracketType pairedBracketType, int pairedBracketValue)
+        {
+            _isolatedTypes.Add(1, false)[0] = type;
+            _isolatedPairedBracketTypes.Add(1, false)[0] = pairedBracketType;
+            _isolatedPairedBracketValues.Add(1, false)[0] = pairedBracketValue;
+        }
+
+        /// <summary>
+        /// Gets the level of each code point from the levels resolved for the data, which
+        /// holds any isolate controls inserted by <see cref="InsertIsolates"/> as well
+        /// </summary>
+        /// <param name="dataLevels">The resolved level of each entry in the data</param>
+        /// <param name="levels">Receives the level of each code point</param>
+        /// <param name="isolateLevels">Receives, for each code point, the lowest level of the
+        /// inserted isolate controls directly before it, or <see cref="NoIsolate"/>. Line
+        /// layout needs them: rule L2 doesn't reverse text on either side of a control at a
+        /// lower level as one sequence.</param>
+        public void GetCodePointLevels(Slice<sbyte> dataLevels, Slice<sbyte> levels, Slice<sbyte> isolateLevels)
+        {
+            if (!_hasInsertedIsolates)
+            {
+                levels.Set(dataLevels);
+                isolateLevels.Fill(NoIsolate);
+                return;
             }
 
-            // Capture the types data
-            _savedTypes.Clear();
-            _savedTypes.Add(_types.AsSlice());
-            _savedPairedBracketTypes.Clear();
-            _savedPairedBracketTypes.Add(_pairedBracketTypes.AsSlice());
+            int previous = -1;
+            for (int i = 0; i < levels.Length; i++)
+            {
+                int position = _codePointPositions[i];
+                sbyte isolateLevel = NoIsolate;
+                for (int j = previous + 1; j < position; j++)
+                    isolateLevel = Math.Min(isolateLevel, dataLevels[j]);
+
+                levels[i] = dataLevels[position];
+                isolateLevels[i] = isolateLevel;
+                previous = position;
+            }
         }
 
         /// <summary>
-        /// Restore the data saved by SaveTypes
-        /// </summary>
-        public void RestoreTypes()
-        {
-            _types.Clear();
-            _types.Add(_savedTypes.AsSlice());
-            _pairedBracketTypes.Clear();
-            _pairedBracketTypes.Add(_savedPairedBracketTypes.AsSlice());
-        }
-
-        /// <summary>
-        /// The directionality of each code point
+        /// The directionality of each code point (and of each isolate control inserted by
+        /// <see cref="InsertIsolates"/>)
         /// </summary>
         public Slice<Directionality> Types;
 
@@ -217,8 +288,8 @@ namespace Topten.RichTextKit
         public Buffer<sbyte> _tempLevelBuffer;
 
         /// <summary>
-        /// Gets a temporary level buffer.  Used by TextBlock when
-        /// resolving style runs with different directionality.
+        /// Gets a temporary level buffer.  Used by TextBlock for the
+        /// levels of the data, before they are mapped to the code points.
         /// </summary>
         /// <param name="length">Length of the required buffer</param>
         /// <returns>An uninitialized level buffer</returns>

@@ -229,6 +229,16 @@ namespace Topten.RichTextKit.Test
                 "דהו", "אבג", "abc");
         }
 
+        // Consecutive runs with the same direction are one isolate, as when part of a
+        // <span dir="ltr"> is bold: the two halves aren't swapped.
+        [Fact]
+        void StyleChangeInsideOverride()
+        {
+            AssertPartsLeftToRight(TextDirection.RTL,
+                new[] { Override("abc ", TextDirection.LTR), (Text: "def", Style: BoldOverrideStyle(TextDirection.LTR)), Plain(" אבג") },
+                "אבג", "abc", "def");
+        }
+
         // Each line is ordered on its own: an override that reaches a line break is at the
         // paragraph level there, whatever is on the far side of the break. Without the break
         // these overrides would be level 2, between the Hebrew words.
@@ -343,6 +353,10 @@ namespace Topten.RichTextKit.Test
             AssertWordsInOrder(tb, text, "abc", "אבג");
         }
 
+        // A number at the start of a line doesn't: the Hebrew before the line break is in
+        // another paragraph (UAX #9 rule P1), so the number takes the direction of the start of
+        // its own paragraph, left to right (rules W2 and W7), and the override stays at the
+        // paragraph level.
         [Theory]
         [InlineData("5 ")]
         [InlineData("5% ")]
@@ -357,7 +371,7 @@ namespace Topten.RichTextKit.Test
             tb.Layout();
 
             // Assert
-            AssertWordsInOrder(tb, text, "דהו", "abc");
+            AssertWordsInOrder(tb, text, "abc", "דהו");
         }
 
         // Strong text between an override and a line break does: the override is still between
@@ -464,6 +478,11 @@ namespace Topten.RichTextKit.Test
             return new Style() { FontFamily = "Arial", FontSize = 20, TextDirection = direction };
         }
 
+        static Style BoldOverrideStyle(TextDirection direction)
+        {
+            return new Style() { FontFamily = "Arial", FontSize = 20, FontWeight = 700, TextDirection = direction };
+        }
+
         static TextBlock CreateTextBlock(TextDirection baseDirection, string text)
         {
             var tb = new TextBlock() { BaseDirection = baseDirection };
@@ -471,17 +490,17 @@ namespace Topten.RichTextKit.Test
             return tb;
         }
 
-        static (string Text, Style Style) Plain(string text)
+        internal static (string Text, Style Style) Plain(string text)
         {
             return (text, PlainStyle);
         }
 
-        static (string Text, Style Style) Override(string text, TextDirection direction)
+        internal static (string Text, Style Style) Override(string text, TextDirection direction)
         {
             return (text, OverrideStyle(direction));
         }
 
-        static TextBlock CreateTextBlock(TextDirection baseDirection, params (string Text, Style Style)[] parts)
+        internal static TextBlock CreateTextBlock(TextDirection baseDirection, params (string Text, Style Style)[] parts)
         {
             var tb = new TextBlock() { BaseDirection = baseDirection };
             foreach (var part in parts)
