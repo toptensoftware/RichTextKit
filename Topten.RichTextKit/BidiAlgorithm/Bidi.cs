@@ -60,7 +60,7 @@ namespace Topten.RichTextKit
         /// Process data from a BidiData instance
         /// </summary>
         /// <param name="data">The data to process</param>
-        /// <param name="levels">Receives the resolved level of each code point; every entry is written</param>
+        /// <param name="levels">Receives the resolved level of each entry in the data; every entry is written</param>
         public void Process(BidiData data, Slice<sbyte> levels)
         {
             Process(data.Types, data.PairedBracketTypes, data.PairedBracketValues, data.ParagraphEmbeddingLevel, data.HasBrackets, data.HasEmbeddings, data.HasIsolates, levels);
@@ -79,6 +79,9 @@ namespace Topten.RichTextKit
         public sbyte ProcessParagraphs(BidiData data, Slice<sbyte> levels)
         {
             var types = data.Types;
+            if (levels.Length != types.Length)
+                throw new ArgumentException("Levels must be the same length as the input data");
+
             var paragraphLevel = data.ParagraphEmbeddingLevel == 2 ? ResolveEmbeddingLevel(types) : data.ParagraphEmbeddingLevel;
 
             int start = 0;

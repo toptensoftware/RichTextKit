@@ -276,6 +276,10 @@ namespace Topten.RichTextKit
         {
             if (!_hasInsertedIsolates)
                 throw new InvalidOperationException("InsertIsolates must be called first");
+            if (dataLevels.Length != Types.Length)
+                throw new ArgumentException("There must be a level for each entry in the data", nameof(dataLevels));
+            if (levels.Length != _codePointPositions.Length || isolateLevels.Length != _codePointPositions.Length)
+                throw new ArgumentException("There must be a level for each code point", nameof(levels));
 
             int previous = -1;
             for (int i = 0; i < levels.Length; i++)

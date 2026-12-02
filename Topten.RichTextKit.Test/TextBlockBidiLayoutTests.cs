@@ -535,7 +535,9 @@ namespace Topten.RichTextKit.Test
 
         static Style BoldOverrideStyle(TextDirection direction)
         {
-            return new Style() { FontFamily = "Arial", FontSize = 20, FontWeight = 700, TextDirection = direction };
+            var style = OverrideStyle(direction);
+            style.FontWeight = 700;
+            return style;
         }
 
         static TextBlock CreateTextBlock(TextDirection baseDirection, string text)
