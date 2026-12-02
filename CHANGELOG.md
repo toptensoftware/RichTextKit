@@ -14,6 +14,10 @@ All notable changes to RichTextKit. For versions before 0.6.170, see the
   direction, e.g. a right-to-left override in a left-to-right paragraph (#143)
 - Trailing whitespace inside a `Style.TextDirection` override could be counted
   in the line width, affecting right and center alignment (#143)
+- A `Style.TextDirection` override in the paragraph's own direction had no
+  effect between opposite-direction text, e.g. a left-to-right override
+  between Hebrew words in a left-to-right paragraph. The text on either side
+  is now kept together, as with `<span dir="ltr">` in a browser (#144)
 
 ## 0.6.175
 

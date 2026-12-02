@@ -5,5 +5,8 @@ Fixes:
   direction, e.g. a right-to-left override in a left-to-right paragraph
 - Trailing whitespace inside a Style.TextDirection override could be counted
   in the line width, affecting right and center alignment
+- A Style.TextDirection override in the paragraph's own direction had no
+  effect between opposite-direction text, e.g. a left-to-right override
+  between Hebrew words in a left-to-right paragraph
 
 Full changelog: https://github.com/toptensoftware/RichTextKit/blob/main/CHANGELOG.md
