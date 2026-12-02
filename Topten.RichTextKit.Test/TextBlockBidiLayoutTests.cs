@@ -20,7 +20,7 @@ namespace Topten.RichTextKit.Test
         [Fact]
         void NestedLevelsInRightToLeftParagraph()
         {
-            AssertWordsLeftToRight(TextDirection.RTL, "שלום " + "\u2066" + "abc דוד 12" + "\u2069", "abc", "12", "דוד", "שלום");
+            AssertWordsLeftToRight(TextDirection.RTL, "שלום \u2066abc דוד 12\u2069", "abc", "12", "דוד", "שלום");
         }
 
         // The space after "שלום" is level 1, but at the wrap it is trailing whitespace, which rule L1
