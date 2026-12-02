@@ -199,6 +199,7 @@ namespace Topten.RichTextKit
             // opened inside it and not closed yet
             var open = TextDirection.Auto;
             int nestedIsolates = 0;
+            var types = _types.AsSlice().AsSpan();
             for (int r = 0; r < styleRuns.Count; r++)
             {
                 var styleRun = styleRuns[r];
@@ -206,9 +207,19 @@ namespace Topten.RichTextKit
                 if (direction != open)
                     CloseIsolate();
 
-                for (int i = styleRun.Start; i < styleRun.End; i++)
+                int i = styleRun.Start;
+                while (i < styleRun.End)
                 {
-                    var type = _types[i];
+                    // Most code points are copied as they are, so copy them in one go up
+                    // to the next one that needs more
+                    int copyFrom = i;
+                    while (i < styleRun.End && !NeedsHandling(types[i], direction, open))
+                        i++;
+                    CopyUnchanged(copyFrom, i - copyFrom, positions);
+                    if (i == styleRun.End)
+                        break;
+
+                    var type = types[i];
                     if (type == Directionality.B)
                         CloseIsolate();
                     else if (direction != open)
@@ -233,6 +244,7 @@ namespace Topten.RichTextKit
 
                     positions[i] = _isolatedTypes.Length;
                     Append(type, _pairedBracketTypes[i], _pairedBracketValues[i]);
+                    i++;
                 }
             }
             CloseIsolate();
@@ -253,6 +265,41 @@ namespace Topten.RichTextKit
                 open = TextDirection.Auto;
                 nestedIsolates = 0;
             }
+        }
+
+        /// <summary>
+        /// Checks if a code point can't just be copied by InsertIsolates: a paragraph
+        /// separator closes the isolate, the first code point of an override opens it, and
+        /// isolate controls inside one are counted so that its end can close them
+        /// </summary>
+        static bool NeedsHandling(Directionality type, TextDirection direction, TextDirection open)
+        {
+            if (type == Directionality.B)
+                return true;
+            if (direction == TextDirection.Auto)
+                return false;
+            return direction != open
+                || type == Directionality.LRI || type == Directionality.RLI
+                || type == Directionality.FSI || type == Directionality.PDI;
+        }
+
+        /// <summary>
+        /// Copies a range of the code points' data, unchanged, to the end of the data with
+        /// isolates, and records where each code point went
+        /// </summary>
+        void CopyUnchanged(int start, int length, Slice<int> positions)
+        {
+            if (length == 0)
+                return;
+
+            int position = _isolatedTypes.Length;
+            _isolatedTypes.Add(_types.SubSlice(start, length));
+            _isolatedPairedBracketTypes.Add(_pairedBracketTypes.SubSlice(start, length));
+            _isolatedPairedBracketValues.Add(_pairedBracketValues.SubSlice(start, length));
+
+            var codePointPositions = positions.SubSlice(start, length).AsSpan();
+            for (int i = 0; i < codePointPositions.Length; i++)
+                codePointPositions[i] = position + i;
         }
 
         void Append(Directionality type, PairedBracketType pairedBracketType, int pairedBracketValue)
