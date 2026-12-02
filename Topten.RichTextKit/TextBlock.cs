@@ -174,7 +174,7 @@ namespace Topten.RichTextKit
         }
 
         /// <summary>
-        /// The base directionality of this text block (whether text is laid out
+        /// The base directionality of this text block (whether text is laid out 
         /// left to right, or right to left)
         /// </summary>
         /// <remarks>
@@ -1268,6 +1268,15 @@ namespace Topten.RichTextKit
         Buffer<sbyte> _isolateLevels = new Buffer<sbyte>();
 
         /// <summary>
+        /// Checks if an isolate was inserted for a text direction override directly before a
+        /// code point
+        /// </summary>
+        bool HasIsolateBefore(int codePointIndex)
+        {
+            return _isolateLevels[codePointIndex] != BidiData.NoIsolate;
+        }
+
+        /// <summary>
         /// Re-usable list for the runs of a line in visual order, with their levels. An item
         /// without a run is an isolate between two runs.
         /// </summary>
@@ -1300,9 +1309,9 @@ namespace Topten.RichTextKit
             };
 
             // If this run can't be shaped with the previous one then flush those accumlated so far.
-            // Text on either side of an isolate isn't next to each other on screen, so it isn't
-            // shaped together either.
-            if (_unshapedRuns.Count > 0 && (!_unshapedRuns[_unshapedRuns.Count - 1].CanShapeWith(usr) || _isolateLevels[start] != BidiData.NoIsolate))
+            // An override's isolate is shaped on its own, as in a browser: the text on either side
+            // of it is often elsewhere on the line, and isn't joined across it even where it isn't.
+            if (_unshapedRuns.Count > 0 && (!_unshapedRuns[_unshapedRuns.Count - 1].CanShapeWith(usr) || HasIsolateBefore(start)))
             {
                 FlushUnshapedRuns();
             }
@@ -1708,7 +1717,7 @@ namespace Topten.RichTextKit
             for (int i = 0; i < line.Runs.Count; i++)
             {
                 var fr = line.Runs[i];
-                if (i > 0 && fr.RunKind != FontRunKind.Ellipsis && _isolateLevels[fr.Start] != BidiData.NoIsolate)
+                if (i > 0 && fr.RunKind != FontRunKind.Ellipsis && HasIsolateBefore(fr.Start))
                     AddRun(null, _isolateLevels[fr.Start]);
                 AddRun(fr, LevelOf(fr));
             }

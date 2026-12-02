@@ -191,6 +191,7 @@ namespace Topten.RichTextKit
             for (int r = 0; r < styleRuns.Count; r++)
             {
                 var styleRun = styleRuns[r];
+                System.Diagnostics.Debug.Assert(styleRun.Start == (r == 0 ? 0 : styleRuns[r - 1].End), "Style runs must be contiguous");
                 var direction = styleRun.Style.TextDirection;
                 if (direction != open)
                     CloseIsolate();
@@ -208,13 +209,14 @@ namespace Topten.RichTextKit
 
                     // Like the end of a <span dir> in a browser, the end of the override closes
                     // what the text opened inside it, and nothing inside it can close it
-                    // early: a PDI with nothing to close is a plain neutral
+                    // early: a PDI with nothing to close does nothing, like a boundary neutral
+                    // (BN), which is still a format code for rules X9 and L1
                     if (open != TextDirection.Auto)
                     {
                         if (type == Directionality.LRI || type == Directionality.RLI || type == Directionality.FSI)
                             nestedIsolates++;
                         else if (type == Directionality.PDI && nestedIsolates == 0)
-                            type = Directionality.ON;
+                            type = Directionality.BN;
                         else if (type == Directionality.PDI)
                             nestedIsolates--;
                     }
@@ -224,6 +226,7 @@ namespace Topten.RichTextKit
                 }
             }
             CloseIsolate();
+            System.Diagnostics.Debug.Assert(_types.Length == (styleRuns.Count == 0 ? 0 : styleRuns[styleRuns.Count - 1].End), "Style runs must cover all the text");
 
             Types = _isolatedTypes.AsSlice();
             PairedBracketTypes = _isolatedPairedBracketTypes.AsSlice();
