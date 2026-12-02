@@ -178,8 +178,9 @@ namespace Topten.RichTextKit
         /// left to right, or right to left)
         /// </summary>
         /// <remarks>
-        /// Each paragraph of the text (up to a line break or other paragraph separator)
-        /// is ordered on its own, but all of them have this direction. With
+        /// Each paragraph of the text (up to a paragraph separator such as \n, \r or
+        /// U+2029, but not the line separator U+2028) is ordered on its own, but all of
+        /// them have this direction. With
         /// <see cref="TextDirection.Auto"/> it is taken from the first strong character of
         /// the whole text block (outside isolates), and used for every paragraph in it. For
         /// a direction per paragraph, use a text block per paragraph, as

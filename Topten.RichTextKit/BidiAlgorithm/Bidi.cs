@@ -57,7 +57,8 @@ namespace Topten.RichTextKit
         public int ResolvedParagraphEmbeddingLevel => _paragraphEmbeddingLevel;
 
         /// <summary>
-        /// Process data from a BidiData instance
+        /// Process data from a BidiData instance as one paragraph (see
+        /// <see cref="ProcessParagraphs"/> for data that holds several)
         /// </summary>
         /// <param name="data">The data to process</param>
         /// <param name="levels">Receives the resolved level of each entry in the data; every entry is written</param>
