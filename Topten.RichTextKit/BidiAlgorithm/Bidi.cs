@@ -289,7 +289,7 @@ namespace Topten.RichTextKit
             for (int i = 0; i < _originalTypes.Length; i++)
             {
                 var t = _originalTypes[i];
-                if (t == Directionality.LRI || t == Directionality.RLI || t == Directionality.FSI)
+                if (t.IsIsolateInitiator())
                 {
                     _pendingIsolateOpenings.Push(i);
                     _hasIsolates = true;
@@ -711,7 +711,7 @@ namespace Topten.RichTextKit
             // Work out eos
             var lastType = _workingTypes[lastCharIndex];
             int nextLevel;
-            if (lastType == Directionality.LRI || lastType == Directionality.RLI || lastType == Directionality.FSI)
+            if (lastType.IsIsolateInitiator())
             {
                 nextLevel = _paragraphEmbeddingLevel;
             }
@@ -819,7 +819,7 @@ namespace Topten.RichTextKit
                     // PDI and concatenate that run to this one
                     int lastCharacterIndex = _isolatedRunMapping[_isolatedRunMapping.Length - 1];
                     var lastType = _originalTypes[lastCharacterIndex];
-                    if ((lastType == Directionality.LRI || lastType == Directionality.RLI || lastType == Directionality.FSI) &&
+                    if (lastType.IsIsolateInitiator() &&
                             _isolatePairs.TryGetValue(lastCharacterIndex, out var nextRunIndex))
                     {
                         // Find the continuing run index

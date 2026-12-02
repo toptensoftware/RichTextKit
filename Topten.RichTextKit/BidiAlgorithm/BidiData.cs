@@ -234,7 +234,7 @@ namespace Topten.RichTextKit
                     // (BN), which is still a format code for rules X9 and L1
                     if (open != TextDirection.Auto)
                     {
-                        if (type == Directionality.LRI || type == Directionality.RLI || type == Directionality.FSI)
+                        if (type.IsIsolateInitiator())
                             nestedIsolates++;
                         else if (type == Directionality.PDI && nestedIsolates == 0)
                             type = Directionality.BN;
@@ -278,9 +278,7 @@ namespace Topten.RichTextKit
                 return true;
             if (direction == TextDirection.Auto)
                 return false;
-            return direction != open
-                || type == Directionality.LRI || type == Directionality.RLI
-                || type == Directionality.FSI || type == Directionality.PDI;
+            return direction != open || type.IsIsolateInitiator() || type == Directionality.PDI;
         }
 
         /// <summary>
