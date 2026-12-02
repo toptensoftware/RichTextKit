@@ -16,9 +16,9 @@ namespace Topten.RichTextKit.Test
     // override, "{R:abc}" with a right-to-left one. Everything else has no override.
     public class TextBlockBidiOverrideIsolateTests
     {
-        const char LRI = '⁦';
-        const char RLI = '⁧';
-        const char PDI = '⁩';
+        const char LRI = '\u2066';
+        const char RLI = '\u2067';
+        const char PDI = '\u2069';
 
         // An override has no characters of its own to keep its content apart from the text
         // directly next to it, so content and neighbour at the same level are reversed as one
@@ -112,8 +112,8 @@ namespace Topten.RichTextKit.Test
         [InlineData(TextDirection.LTR, "אבג (\nדהו) abc")]
         [InlineData(TextDirection.RTL, "abc (\ndef) אבג")]
         // The direction of a first strong isolate (FSI) in a later paragraph, past a nested isolate
-        [InlineData(TextDirection.LTR, "abc\n⁨⁦x⁩ אבג⁩ def")]
-        [InlineData(TextDirection.LTR, "abc\n⁨{L:x} אבג⁩ def")]
+        [InlineData(TextDirection.LTR, "abc\n\u2068\u2066x\u2069 אבג\u2069 def")]
+        [InlineData(TextDirection.LTR, "abc\n\u2068{L:x} אבג\u2069 def")]
         void ParagraphsAreResolvedSeparately(TextDirection baseDirection, string markup)
         {
             AssertMatchesIsolates(baseDirection, markup);
@@ -123,11 +123,11 @@ namespace Topten.RichTextKit.Test
         [Theory]
         [InlineData(TextDirection.RTL, "abc {L:אבג\nדהו} def")]
         // Inside an explicit isolate the edge of the paragraph is at the isolate's level
-        [InlineData(TextDirection.LTR, "x ⁧אבג {L:abc}\nדהו⁩ y")]
-        [InlineData(TextDirection.RTL, "א ⁦abc {R:אבג}\ndef⁩ ב")]
-        [InlineData(TextDirection.LTR, "x ⁧{L:abc}\nדהו⁩ y")]
-        [InlineData(TextDirection.LTR, "x ⁧אבג\n{L:abc} דהו⁩ y")]
-        [InlineData(TextDirection.RTL, "א ⁦{R:אבג}\n def⁩ ב")]
+        [InlineData(TextDirection.LTR, "x \u2067אבג {L:abc}\nדהו\u2069 y")]
+        [InlineData(TextDirection.RTL, "א \u2066abc {R:אבג}\ndef\u2069 ב")]
+        [InlineData(TextDirection.LTR, "x \u2067{L:abc}\nדהו\u2069 y")]
+        [InlineData(TextDirection.LTR, "x \u2067אבג\n{L:abc} דהו\u2069 y")]
+        [InlineData(TextDirection.RTL, "א \u2066{R:אבג}\n def\u2069 ב")]
         void LineBreaksAndOverrides(TextDirection baseDirection, string markup)
         {
             AssertMatchesIsolates(baseDirection, markup);

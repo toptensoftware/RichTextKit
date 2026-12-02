@@ -264,7 +264,7 @@ namespace Topten.RichTextKit.Test
         void UnclosedIsolateInsideOverride()
         {
             AssertPartsLeftToRight(TextDirection.LTR,
-                new[] { Override("⁦abc", TextDirection.RTL), Plain(" אבג def") },
+                new[] { Override("\u2066abc", TextDirection.RTL), Plain(" אבג def") },
                 "abc", "אבג", "def");
         }
 
@@ -273,7 +273,7 @@ namespace Topten.RichTextKit.Test
         void UnmatchedPopDirectionalIsolateInsideOverride()
         {
             AssertPartsLeftToRight(TextDirection.LTR,
-                new[] { Override("abc⁩ def", TextDirection.RTL), Plain(" אבג") },
+                new[] { Override("abc\u2069 def", TextDirection.RTL), Plain(" אבג") },
                 "def", "abc", "אבג");
         }
 
