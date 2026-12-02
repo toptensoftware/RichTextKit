@@ -111,6 +111,9 @@ namespace Topten.RichTextKit.Test
         // A bracket pair split over two lines (rule N0)
         [InlineData(TextDirection.LTR, "אבג (\nדהו) abc")]
         [InlineData(TextDirection.RTL, "abc (\ndef) אבג")]
+        // The direction of a first strong isolate (FSI) in a later paragraph, past a nested isolate
+        [InlineData(TextDirection.LTR, "abc\n⁨⁦x⁩ אבג⁩ def")]
+        [InlineData(TextDirection.LTR, "abc\n⁨{L:x} אבג⁩ def")]
         void ParagraphsAreResolvedSeparately(TextDirection baseDirection, string markup)
         {
             AssertMatchesIsolates(baseDirection, markup);

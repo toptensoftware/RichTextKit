@@ -184,7 +184,10 @@ namespace Topten.RichTextKit
             _codePointPositions.Clear();
             var positions = _codePointPositions.Add(_types.Length, false);
 
+            // The direction of the open isolate, and the number of isolates the text has
+            // opened inside it and not closed yet
             var open = TextDirection.Auto;
+            int nestedIsolates = 0;
             for (int r = 0; r < styleRuns.Count; r++)
             {
                 var styleRun = styleRuns[r];
@@ -194,7 +197,8 @@ namespace Topten.RichTextKit
 
                 for (int i = styleRun.Start; i < styleRun.End; i++)
                 {
-                    if (_types[i] == Directionality.B)
+                    var type = _types[i];
+                    if (type == Directionality.B)
                         CloseIsolate();
                     else if (direction != open)
                     {
@@ -202,8 +206,21 @@ namespace Topten.RichTextKit
                         open = direction;
                     }
 
+                    // Like the end of a <span dir> in a browser, the end of the override closes
+                    // what the text opened inside it, and nothing inside it can close it
+                    // early: a PDI with nothing to close is a plain neutral
+                    if (open != TextDirection.Auto)
+                    {
+                        if (type == Directionality.LRI || type == Directionality.RLI || type == Directionality.FSI)
+                            nestedIsolates++;
+                        else if (type == Directionality.PDI && nestedIsolates == 0)
+                            type = Directionality.ON;
+                        else if (type == Directionality.PDI)
+                            nestedIsolates--;
+                    }
+
                     positions[i] = _isolatedTypes.Length;
-                    Append(_types[i], _pairedBracketTypes[i], _pairedBracketValues[i]);
+                    Append(type, _pairedBracketTypes[i], _pairedBracketValues[i]);
                 }
             }
             CloseIsolate();
@@ -217,8 +234,12 @@ namespace Topten.RichTextKit
             void CloseIsolate()
             {
                 if (open != TextDirection.Auto)
-                    Append(Directionality.PDI, PairedBracketType.n, 0);
+                {
+                    for (int i = 0; i <= nestedIsolates; i++)
+                        Append(Directionality.PDI, PairedBracketType.n, 0);
+                }
                 open = TextDirection.Auto;
+                nestedIsolates = 0;
             }
         }
 

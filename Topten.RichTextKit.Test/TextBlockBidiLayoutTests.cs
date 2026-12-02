@@ -239,6 +239,42 @@ namespace Topten.RichTextKit.Test
                 "אבג", "abc", "def");
         }
 
+        // An isolate control in an override that isn't closed in it is closed at its end, as by
+        // a browser at the end of a <span dir>: the text after the override isn't in the isolate.
+        [Fact]
+        void UnclosedIsolateInsideOverride()
+        {
+            AssertPartsLeftToRight(TextDirection.LTR,
+                new[] { Override("⁦abc", TextDirection.RTL), Plain(" אבג def") },
+                "abc", "אבג", "def");
+        }
+
+        // A PDI in an override with no isolate control to close in it doesn't end the override.
+        [Fact]
+        void UnmatchedPopDirectionalIsolateInsideOverride()
+        {
+            AssertPartsLeftToRight(TextDirection.LTR,
+                new[] { Override("abc⁩ def", TextDirection.RTL), Plain(" אבג") },
+                "def", "abc", "אבג");
+        }
+
+        // An override is shaped on its own, like an isolate in a browser: Arabic in it doesn't
+        // join to Arabic after it, which is elsewhere on the line.
+        [Fact]
+        void OverrideIsShapedSeparatelyFromTextAfterIt()
+        {
+            // Arrange
+            var tb = CreateTextBlock(TextDirection.LTR, Override("ابج", TextDirection.LTR), Plain("دهو"));
+            var alone = CreateTextBlock(TextDirection.LTR, Plain("ابج"));
+
+            // Act
+            tb.Layout();
+            alone.Layout();
+
+            // Assert
+            Assert.Equal(alone.FontRuns[0].Glyphs.ToArray(), RunAt(tb, 0).Glyphs.ToArray());
+        }
+
         // Each line is ordered on its own: an override that reaches a line break is at the
         // paragraph level there, whatever is on the far side of the break. Without the break
         // these overrides would be level 2, between the Hebrew words.

@@ -79,7 +79,7 @@ namespace Topten.RichTextKit
         public sbyte ProcessParagraphs(BidiData data, Slice<sbyte> levels)
         {
             var types = data.Types;
-            var paragraphLevel = data.ParagraphEmbeddingLevel == 2 ? FirstStrongLevel(types) : data.ParagraphEmbeddingLevel;
+            var paragraphLevel = data.ParagraphEmbeddingLevel == 2 ? ResolveEmbeddingLevel(types) : data.ParagraphEmbeddingLevel;
 
             int start = 0;
             while (start < types.Length)
@@ -101,47 +101,6 @@ namespace Topten.RichTextKit
 
             _paragraphEmbeddingLevel = paragraphLevel;
             return paragraphLevel;
-        }
-
-        /// <summary>
-        /// Rules P2 and P3 over several paragraphs: the level of the first strong character
-        /// outside an isolate. An isolate ends at the end of its paragraph if it has no PDI.
-        /// </summary>
-        static sbyte FirstStrongLevel(Slice<Directionality> types)
-        {
-            int isolateDepth = 0;
-            for (int i = 0; i < types.Length; i++)
-            {
-                switch (types[i])
-                {
-                    case Directionality.L:
-                        if (isolateDepth == 0)
-                            return 0;
-                        break;
-
-                    case Directionality.R:
-                    case Directionality.AL:
-                        if (isolateDepth == 0)
-                            return 1;
-                        break;
-
-                    case Directionality.LRI:
-                    case Directionality.RLI:
-                    case Directionality.FSI:
-                        isolateDepth++;
-                        break;
-
-                    case Directionality.PDI:
-                        if (isolateDepth > 0)
-                            isolateDepth--;
-                        break;
-
-                    case Directionality.B:
-                        isolateDepth = 0;
-                        break;
-                }
-            }
-            return 0;
         }
 
         /// <summary>
@@ -606,40 +565,47 @@ namespace Topten.RichTextKit
 
         /// <summary>
         /// Resolve the paragraph embedding level if not explicitly passed
-        /// by the caller. Also used by rule X5c for FSI isolating sequences.
+        /// by the caller (rules P2 and P3): the level of the first strong
+        /// character outside an isolate. Also used by rule X5c for FSI
+        /// isolating sequences, and for several paragraphs at once, where an
+        /// isolate without a PDI ends at the end of its paragraph.
         /// </summary>
         /// <param name="data">The data to be evaluated</param>
         /// <returns>The resolved embedding level</returns>
-        public sbyte ResolveEmbeddingLevel(Slice<Directionality> data)
+        public static sbyte ResolveEmbeddingLevel(Slice<Directionality> data)
         {
-            // P2
+            // P2. Counting the open isolates matches them to their PDIs as rule BD9 does.
+            int isolateDepth = 0;
             for (var i = 0; i < data.Length; ++i)
             {
                 switch (data[i])
                 {
                     case Directionality.L:
                         // P3
-                        return 0;
+                        if (isolateDepth == 0)
+                            return 0;
+                        break;
 
                     case Directionality.AL:
                     case Directionality.R:
                         // P3
-                        return 1;
+                        if (isolateDepth == 0)
+                            return 1;
+                        break;
 
                     case Directionality.FSI:
                     case Directionality.LRI:
                     case Directionality.RLI:
-                        // Skip isolate pairs
-                        // (Because we're working with a slice, we need to adjust the indicies
-                        //  we're using for the isolatePairs map)
-                        if (_isolatePairs.TryGetValue(data.Start + i, out i))
-                        {
-                            i -= data.Start;
-                        }
-                        else
-                        {
-                            i = data.Length;
-                        }
+                        isolateDepth++;
+                        break;
+
+                    case Directionality.PDI:
+                        if (isolateDepth > 0)
+                            isolateDepth--;
+                        break;
+
+                    case Directionality.B:
+                        isolateDepth = 0;
                         break;
                 }
             }

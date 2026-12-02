@@ -1299,8 +1299,10 @@ namespace Topten.RichTextKit
                 asFallbackFor = asFallbackFor,
             };
 
-            // If this run can't be shaped with the previous one then flush those accumlated so far
-            if (_unshapedRuns.Count > 0 && !_unshapedRuns[_unshapedRuns.Count - 1].CanShapeWith(usr))
+            // If this run can't be shaped with the previous one then flush those accumlated so far.
+            // Text on either side of an isolate isn't next to each other on screen, so it isn't
+            // shaped together either.
+            if (_unshapedRuns.Count > 0 && (!_unshapedRuns[_unshapedRuns.Count - 1].CanShapeWith(usr) || _isolateLevels[start] != BidiData.NoIsolate))
             {
                 FlushUnshapedRuns();
             }
