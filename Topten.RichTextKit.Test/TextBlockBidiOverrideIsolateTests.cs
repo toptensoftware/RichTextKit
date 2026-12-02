@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Xunit;
 using static Topten.RichTextKit.Test.TextBlockBidiLayoutTests;
 
@@ -128,6 +129,17 @@ namespace Topten.RichTextKit.Test
         [InlineData(TextDirection.LTR, "x \u2067{L:abc}\nדהו\u2069 y")]
         [InlineData(TextDirection.LTR, "x \u2067אבג\n{L:abc} דהו\u2069 y")]
         [InlineData(TextDirection.RTL, "א \u2066{R:אבג}\n def\u2069 ב")]
+        // The other paragraph separators: CR LF, CR on its own, and U+2029
+        [InlineData(TextDirection.RTL, "אבג {L:abc\r\nxyz} דהו")]
+        [InlineData(TextDirection.LTR, "abc {R:אבג\rזחט} def")]
+        [InlineData(TextDirection.LTR, "abc {R:אבג\u2029דהו} def")]
+        // An override that holds nothing but the paragraph separator
+        [InlineData(TextDirection.LTR, "אבג{L:\n}דהו")]
+        [InlineData(TextDirection.LTR, "אבג{L:\r\n}זחט")]
+        // The line separator U+2028 breaks the line but not the paragraph, so the isolate
+        // carries on over it
+        [InlineData(TextDirection.LTR, "abc {R:זחט\u2028דהו} def")]
+        [InlineData(TextDirection.RTL, "אבג {L:abc\u2028def} דהו")]
         void LineBreaksAndOverrides(TextDirection baseDirection, string markup)
         {
             AssertMatchesIsolates(baseDirection, markup);
@@ -230,22 +242,22 @@ namespace Topten.RichTextKit.Test
                 .ToArray());
             tb.Layout();
 
-            var paragraphs = ParagraphsWithIsolates(parts);
-            var actual = new List<string>();
             var expected = new List<string>();
-            for (int i = 0; i < paragraphs.Count; i++)
+            foreach (var paragraph in ParagraphsWithIsolates(parts))
             {
-                actual.Add(i < tb.Lines.Count ? VisualOrder(tb.Lines[i]) : "");
-
-                if (paragraphs[i].Length == 0)
+                if (paragraph.Length == 0)
                 {
                     expected.Add("");
                     continue;
                 }
-                var oracle = CreateTextBlock(baseDirection, Plain(paragraphs[i]));
+                var oracle = CreateTextBlock(baseDirection, Plain(paragraph));
                 oracle.Layout();
-                expected.Add(VisualOrder(oracle.Lines[0]));
+                expected.AddRange(oracle.Lines.Select(VisualOrder));
             }
+
+            var actual = tb.Lines.Select(VisualOrder).ToList();
+            while (actual.Count < expected.Count)
+                actual.Add("");
 
             return (string.Join(" / ", actual), string.Join(" / ", expected));
         }
@@ -276,8 +288,8 @@ namespace Topten.RichTextKit.Test
         }
 
         // The text of each paragraph, with the overrides written as isolates. Consecutive
-        // overrides with the same direction are one isolate, and an override that holds a line
-        // break is one isolate on each line.
+        // overrides with the same direction are one isolate, and an override that holds a
+        // paragraph separator is one isolate in each paragraph.
         static List<string> ParagraphsWithIsolates(List<(string Text, TextDirection Direction)> parts)
         {
             var paragraphs = new List<StringBuilder> { new StringBuilder() };
@@ -287,7 +299,7 @@ namespace Topten.RichTextKit.Test
                 if (part.Direction != open)
                     CloseIsolate();
 
-                var pieces = part.Text.Split('\n');
+                var pieces = Regex.Split(part.Text, "\r\n|[\r\n\u2029]");
                 for (int i = 0; i < pieces.Length; i++)
                 {
                     if (i > 0)
@@ -336,14 +348,14 @@ namespace Topten.RichTextKit.Test
         // Not whitespace and not a directional formatting character
         static bool IsVisible(int codePoint)
         {
-            return codePoint > ' '
+            return !char.IsWhiteSpace(char.ConvertFromUtf32(codePoint), 0)
                 && (codePoint < 0x202A || codePoint > 0x202E)
                 && (codePoint < 0x2066 || codePoint > 0x2069);
         }
 
         static string Describe(string markup)
         {
-            return markup.Replace("\n", "\\n");
+            return markup.Replace("\r", "\\r").Replace("\n", "\\n");
         }
     }
 }
