@@ -1133,21 +1133,26 @@ namespace Topten.RichTextKit
                 // Break supplied text into directionality runs
                 _bidiData.Init(_codePoints.AsSlice(), (sbyte)_baseDirection);
 
-                // A text direction override is laid out as an isolate, like <span dir>
-                if (_hasTextDirectionOverrides)
-                    _bidiData.InsertIsolates(_styleRuns);
-
-                // Process bidi, one paragraph at a time
-                var dataLevels = _bidiData.GetTempLevelBuffer(_bidiData.Types.Length);
-                var paragraphLevel = bidi.ProcessParagraphs(_bidiData, dataLevels);
-                _resolvedBaseDirection = (TextDirection)paragraphLevel;
-
-                // Keep the levels of the code points and of the isolates between them for
-                // line layout, which orders runs by them (UAX #9 rule L2)
+                // Process bidi one paragraph at a time, into the levels kept for line layout,
+                // which orders runs by them (UAX #9 rule L2)
                 _levels.Clear();
                 _isolateLevels.Clear();
                 var resolvedLevels = _levels.Add(_codePoints.Length, false);
-                _bidiData.GetCodePointLevels(dataLevels, resolvedLevels, _isolateLevels.Add(_codePoints.Length, false));
+                sbyte paragraphLevel;
+                if (_hasTextDirectionOverrides)
+                {
+                    // A text direction override is laid out as an isolate, like <span dir>.
+                    // Line layout needs the levels of the isolates between the code points too.
+                    _bidiData.InsertIsolates(_styleRuns);
+                    var dataLevels = _bidiData.GetTempLevelBuffer(_bidiData.Types.Length);
+                    paragraphLevel = bidi.ProcessParagraphs(_bidiData, dataLevels);
+                    _bidiData.GetCodePointLevels(dataLevels, resolvedLevels, _isolateLevels.Add(_codePoints.Length, false));
+                }
+                else
+                {
+                    paragraphLevel = bidi.ProcessParagraphs(_bidiData, resolvedLevels);
+                }
+                _resolvedBaseDirection = (TextDirection)paragraphLevel;
 
                 // Get the list of directional runs
                 var bidiRuns = _bidiRuns;
@@ -1263,7 +1268,8 @@ namespace Topten.RichTextKit
 
         /// <summary>
         /// For each code point, the lowest level of the isolates inserted for text direction
-        /// overrides directly before it (or BidiData.NoIsolate), as line layout needs it
+        /// overrides directly before it (or BidiData.NoIsolate), as line layout needs it.
+        /// Empty when the text has no overrides.
         /// </summary>
         Buffer<sbyte> _isolateLevels = new Buffer<sbyte>();
 
@@ -1273,7 +1279,7 @@ namespace Topten.RichTextKit
         /// </summary>
         bool HasIsolateBefore(int codePointIndex)
         {
-            return _isolateLevels[codePointIndex] != BidiData.NoIsolate;
+            return codePointIndex < _isolateLevels.Length && _isolateLevels[codePointIndex] != BidiData.NoIsolate;
         }
 
         /// <summary>

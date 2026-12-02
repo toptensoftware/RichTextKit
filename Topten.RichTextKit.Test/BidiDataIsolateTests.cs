@@ -54,6 +54,8 @@ namespace Topten.RichTextKit.Test
             // Act, Assert
             Assert.Throws<ArgumentException>(() => data.InsertIsolates(tb.StyleRuns.Take(1).ToList()));
             Assert.Throws<ArgumentException>(() => data.InsertIsolates(tb.StyleRuns.Skip(1).ToList()));
+            data.Init(tb.CodePoints.SubSlice(0, 4), 0);
+            Assert.Throws<ArgumentException>(() => data.InsertIsolates(tb.StyleRuns.ToList()));
         }
     }
 }

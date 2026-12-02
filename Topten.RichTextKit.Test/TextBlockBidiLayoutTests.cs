@@ -239,6 +239,25 @@ namespace Topten.RichTextKit.Test
                 "אבג", "abc", "def");
         }
 
+        // An override that wraps is ordered on each line with what is on that line: the isolate
+        // is between the Hebrew words, so each line is reversed as one sequence.
+        [Fact]
+        void WrappedOverride()
+        {
+            // Arrange
+            var text = "אבג abc def ghi דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc def ghi", TextDirection.LTR), Plain(" דהו"));
+            tb.MaxWidth = MeasureWidth(TextDirection.LTR, "אבג abc def") + 1;
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            Assert.Equal(2, tb.Lines.Count);
+            AssertWordsInOrder(tb, text, "abc", "def", "אבג");
+            AssertWordsInOrder(tb, text, "דהו", "ghi");
+        }
+
         // An isolate control in an override that isn't closed in it is closed at its end, as by
         // a browser at the end of a <span dir>: the text after the override isn't in the isolate.
         [Fact]

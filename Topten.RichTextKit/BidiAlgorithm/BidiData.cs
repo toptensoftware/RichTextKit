@@ -171,6 +171,17 @@ namespace Topten.RichTextKit
         /// <param name="styleRuns">The style runs of the text, in order, covering all of it</param>
         public void InsertIsolates(IReadOnlyList<StyleRun> styleRuns)
         {
+            // Every code point needs a style run, or it would get no level
+            int covered = 0;
+            for (int r = 0; r < styleRuns.Count; r++)
+            {
+                if (styleRuns[r].Start != covered)
+                    throw new ArgumentException("Style runs must be contiguous", nameof(styleRuns));
+                covered = styleRuns[r].End;
+            }
+            if (covered != _types.Length)
+                throw new ArgumentException("Style runs must cover all the text", nameof(styleRuns));
+
             if (_isolatedTypes == null)
             {
                 _isolatedTypes = new Buffer<Directionality>();
@@ -191,8 +202,6 @@ namespace Topten.RichTextKit
             for (int r = 0; r < styleRuns.Count; r++)
             {
                 var styleRun = styleRuns[r];
-                if (styleRun.Start != (r == 0 ? 0 : styleRuns[r - 1].End))
-                    throw new ArgumentException("Style runs must be contiguous", nameof(styleRuns));
                 var direction = styleRun.Style.TextDirection;
                 if (direction != open)
                     CloseIsolate();
@@ -227,8 +236,6 @@ namespace Topten.RichTextKit
                 }
             }
             CloseIsolate();
-            if (_types.Length != (styleRuns.Count == 0 ? 0 : styleRuns[styleRuns.Count - 1].End))
-                throw new ArgumentException("Style runs must cover all the text", nameof(styleRuns));
 
             Types = _isolatedTypes.AsSlice();
             PairedBracketTypes = _isolatedPairedBracketTypes.AsSlice();
@@ -257,7 +264,7 @@ namespace Topten.RichTextKit
 
         /// <summary>
         /// Gets the level of each code point from the levels resolved for the data, which
-        /// holds any isolate controls inserted by <see cref="InsertIsolates"/> as well
+        /// holds the isolate controls inserted by <see cref="InsertIsolates"/> as well
         /// </summary>
         /// <param name="dataLevels">The resolved level of each entry in the data</param>
         /// <param name="levels">Receives the level of each code point</param>
@@ -268,11 +275,7 @@ namespace Topten.RichTextKit
         public void GetCodePointLevels(Slice<sbyte> dataLevels, Slice<sbyte> levels, Slice<sbyte> isolateLevels)
         {
             if (!_hasInsertedIsolates)
-            {
-                levels.Set(dataLevels);
-                isolateLevels.Fill(NoIsolate);
-                return;
-            }
+                throw new InvalidOperationException("InsertIsolates must be called first");
 
             int previous = -1;
             for (int i = 0; i < levels.Length; i++)
