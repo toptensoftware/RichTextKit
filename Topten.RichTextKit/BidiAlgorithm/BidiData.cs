@@ -191,7 +191,8 @@ namespace Topten.RichTextKit
             for (int r = 0; r < styleRuns.Count; r++)
             {
                 var styleRun = styleRuns[r];
-                System.Diagnostics.Debug.Assert(styleRun.Start == (r == 0 ? 0 : styleRuns[r - 1].End), "Style runs must be contiguous");
+                if (styleRun.Start != (r == 0 ? 0 : styleRuns[r - 1].End))
+                    throw new ArgumentException("Style runs must be contiguous", nameof(styleRuns));
                 var direction = styleRun.Style.TextDirection;
                 if (direction != open)
                     CloseIsolate();
@@ -226,7 +227,8 @@ namespace Topten.RichTextKit
                 }
             }
             CloseIsolate();
-            System.Diagnostics.Debug.Assert(_types.Length == (styleRuns.Count == 0 ? 0 : styleRuns[styleRuns.Count - 1].End), "Style runs must cover all the text");
+            if (_types.Length != (styleRuns.Count == 0 ? 0 : styleRuns[styleRuns.Count - 1].End))
+                throw new ArgumentException("Style runs must cover all the text", nameof(styleRuns));
 
             Types = _isolatedTypes.AsSlice();
             PairedBracketTypes = _isolatedPairedBracketTypes.AsSlice();

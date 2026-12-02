@@ -1439,7 +1439,7 @@ namespace Topten.RichTextKit
         /// <param name="originalTypes">The original Directionality types of the paragraph</param>
         /// <param name="levels">The resolved levels to be updated</param>
         /// <param name="paragraphEmbeddingLevel">The paragraph embedding level</param>
-        internal static void ResetWhitespaceLevels(Slice<Directionality> originalTypes, Slice<sbyte> levels, sbyte paragraphEmbeddingLevel)
+        static void ResetWhitespaceLevels(Slice<Directionality> originalTypes, Slice<sbyte> levels, sbyte paragraphEmbeddingLevel)
         {
             for (int i = 0; i < levels.Length; i++)
             {

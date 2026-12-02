@@ -1,10 +1,11 @@
+using System;
 using System.Linq;
 using Topten.RichTextKit.Utils;
 using Xunit;
 
 namespace Topten.RichTextKit.Test
 {
-    public class BidiIsolateAllocationTests
+    public class BidiDataIsolateTests
     {
         // TextBlock lays out text direction overrides as isolates on every layout, with
         // several paragraphs. Once its buffers have grown, that should allocate nothing.
@@ -37,6 +38,22 @@ namespace Topten.RichTextKit.Test
 
             // Assert
             Assert.Equal(0, bytesPerCall);
+        }
+
+        // Every code point needs a style run, or it would get no level
+        [Fact]
+        void InsertIsolatesRejectsStyleRunsThatDontCoverTheText()
+        {
+            // Arrange
+            var tb = new TextBlock();
+            tb.AddText("abc", new Style() { TextDirection = TextDirection.LTR });
+            tb.AddText("def", new Style());
+            var data = new BidiData();
+            data.Init(tb.CodePoints.AsSlice(), 0);
+
+            // Act, Assert
+            Assert.Throws<ArgumentException>(() => data.InsertIsolates(tb.StyleRuns.Take(1).ToList()));
+            Assert.Throws<ArgumentException>(() => data.InsertIsolates(tb.StyleRuns.Skip(1).ToList()));
         }
     }
 }
