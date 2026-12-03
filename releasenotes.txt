@@ -8,5 +8,15 @@ Fixes:
 - A Style.TextDirection override in the paragraph's own direction had no
   effect between opposite-direction text, e.g. a left-to-right override
   between Hebrew words in a left-to-right paragraph
+- Text with a Style.TextDirection could still be ordered wrongly in many
+  mixed-direction cases, e.g. when part of it had a different style
+
+Changes:
+- Text with a Style.TextDirection is now laid out as a bidi isolate, like
+  <span dir> in a browser, and is shaped on its own
+- Each paragraph of a TextBlock is now ordered on its own (UAX #9). This can
+  change the layout of existing multi-line text
+- Breaking: removed BidiData.SaveTypes, RestoreTypes and Length;
+  Bidi.ResolveEmbeddingLevel is now static
 
 Full changelog: https://github.com/toptensoftware/RichTextKit/blob/main/CHANGELOG.md

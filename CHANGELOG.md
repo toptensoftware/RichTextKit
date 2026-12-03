@@ -18,6 +18,27 @@ All notable changes to RichTextKit. For versions before 0.6.170, see the
   effect between opposite-direction text, e.g. a left-to-right override
   between Hebrew words in a left-to-right paragraph. The text on either side
   is now kept together, as with `<span dir="ltr">` in a browser (#144)
+- Text with a `Style.TextDirection` could still be ordered wrongly in many
+  mixed-direction cases, e.g. when part of it had a different style, or it was
+  next to a number (#146)
+
+### Changed
+
+- Text with a `Style.TextDirection` is now laid out as a bidi isolate (LRI or
+  RLI ... PDI), like `<span dir>` in a browser: its content is ordered on its
+  own, and the text around it treats it as neutral. Consecutive runs with the
+  same direction are one isolate, and it's shaped on its own, so e.g. Arabic
+  inside it no longer joins to Arabic just outside it (#146)
+- Each paragraph of a `TextBlock` (up to `\n`, `\r` or U+2029) is now ordered
+  on its own, as UAX #9 requires. Before, the whole block was resolved as one
+  paragraph, so text on one line could change the order of the next, e.g. a
+  number at the start of a line followed the right-to-left text on the line
+  before. **This can change the layout of existing multi-line text.** With
+  `BaseDirection = Auto` the whole block still takes one direction from its
+  first strong character (#146)
+- **Breaking:** removed `BidiData.SaveTypes`, `BidiData.RestoreTypes` and
+  `BidiData.Length`, and `Bidi.ResolveEmbeddingLevel` is now static. Call it
+  as `Bidi.ResolveEmbeddingLevel(...)` instead of on an instance (#146)
 
 ## 0.6.175
 
