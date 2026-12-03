@@ -20,7 +20,7 @@ namespace Topten.RichTextKit.Test
         [Fact]
         void NestedLevelsInRightToLeftParagraph()
         {
-            AssertWordsLeftToRight(TextDirection.RTL, "שלום " + "\u2066" + "abc דוד 12" + "\u2069", "abc", "12", "דוד", "שלום");
+            AssertWordsLeftToRight(TextDirection.RTL, "שלום \u2066abc דוד 12\u2069", "abc", "12", "דוד", "שלום");
         }
 
         // The space after "שלום" is level 1, but at the wrap it is trailing whitespace, which rule L1
@@ -229,6 +229,71 @@ namespace Topten.RichTextKit.Test
                 "דהו", "אבג", "abc");
         }
 
+        // Consecutive runs with the same direction are one isolate, as when part of a
+        // <span dir="ltr"> is bold: the two halves aren't swapped.
+        [Fact]
+        void StyleChangeInsideOverride()
+        {
+            AssertPartsLeftToRight(TextDirection.RTL,
+                new[] { Override("abc ", TextDirection.LTR), (Text: "def", Style: BoldOverrideStyle(TextDirection.LTR)), Plain(" אבג") },
+                "אבג", "abc", "def");
+        }
+
+        // An override that wraps is ordered on each line with what is on that line: the isolate
+        // is between the Hebrew words, so each line is reversed as one sequence.
+        [Fact]
+        void WrappedOverride()
+        {
+            // Arrange
+            var text = "אבג abc def ghi דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc def ghi", TextDirection.LTR), Plain(" דהו"));
+            tb.MaxWidth = MeasureWidth(TextDirection.LTR, "אבג abc def") + 1;
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            Assert.Equal(2, tb.Lines.Count);
+            AssertWordsInOrder(tb, text, "abc", "def", "אבג");
+            AssertWordsInOrder(tb, text, "דהו", "ghi");
+        }
+
+        // An isolate control in an override that isn't closed in it is closed at its end, as by
+        // a browser at the end of a <span dir>: the text after the override isn't in the isolate.
+        [Fact]
+        void UnclosedIsolateInsideOverride()
+        {
+            AssertPartsLeftToRight(TextDirection.LTR,
+                new[] { Override("\u2066abc", TextDirection.RTL), Plain(" אבג def") },
+                "abc", "אבג", "def");
+        }
+
+        // A PDI in an override with no isolate control to close in it doesn't end the override.
+        [Fact]
+        void UnmatchedPopDirectionalIsolateInsideOverride()
+        {
+            AssertPartsLeftToRight(TextDirection.LTR,
+                new[] { Override("abc\u2069 def", TextDirection.RTL), Plain(" אבג") },
+                "def", "abc", "אבג");
+        }
+
+        // An override is shaped on its own, like an isolate in a browser: Arabic in it doesn't
+        // join to Arabic after it, which is elsewhere on the line.
+        [Fact]
+        void OverrideIsShapedSeparatelyFromTextAfterIt()
+        {
+            // Arrange
+            var tb = CreateTextBlock(TextDirection.LTR, Override("ابج", TextDirection.LTR), Plain("دهو"));
+            var alone = CreateTextBlock(TextDirection.LTR, Plain("ابج"));
+
+            // Act
+            tb.Layout();
+            alone.Layout();
+
+            // Assert
+            Assert.Equal(alone.FontRuns[0].Glyphs.ToArray(), RunAt(tb, 0).Glyphs.ToArray());
+        }
+
         // Each line is ordered on its own: an override that reaches a line break is at the
         // paragraph level there, whatever is on the far side of the break. Without the break
         // these overrides would be level 2, between the Hebrew words.
@@ -343,6 +408,10 @@ namespace Topten.RichTextKit.Test
             AssertWordsInOrder(tb, text, "abc", "אבג");
         }
 
+        // A number at the start of a line doesn't: the Hebrew before the line break is in
+        // another paragraph (UAX #9 rule P1), so the number takes the direction of the start of
+        // its own paragraph, left to right (rules W2 and W7), and the override stays at the
+        // paragraph level.
         [Theory]
         [InlineData("5 ")]
         [InlineData("5% ")]
@@ -357,7 +426,7 @@ namespace Topten.RichTextKit.Test
             tb.Layout();
 
             // Assert
-            AssertWordsInOrder(tb, text, "דהו", "abc");
+            AssertWordsInOrder(tb, text, "abc", "דהו");
         }
 
         // Strong text between an override and a line break does: the override is still between
@@ -448,13 +517,109 @@ namespace Topten.RichTextKit.Test
             tb.Layout();
 
             // Assert
-            var runs = tb.Lines[0].Runs;
-            var ellipsis = runs.Single(r => r.RunKind == FontRunKind.Ellipsis);
-            var others = runs.Where(r => r != ellipsis).ToList();
-            if (baseDirection == TextDirection.LTR)
-                Assert.True(ellipsis.XCoord >= others.Max(Right) - Tolerance);
-            else
-                Assert.True(Right(ellipsis) <= others.Min(r => r.XCoord) + Tolerance);
+            AssertEllipsisEndsLine(tb, baseDirection);
+        }
+
+        // An ellipsis that cuts an override short isn't part of the override's isolate: it ends
+        // the line on the paragraph's side.
+        [Theory]
+        [InlineData(TextDirection.LTR, "abc ", "אבג דהו זחט", TextDirection.RTL, "abc אבג דהו")]
+        [InlineData(TextDirection.RTL, "אבג ", "abc def ghi", TextDirection.LTR, "אבג abc def")]
+        void EllipsisInsideOverride(TextDirection baseDirection, string plain, string overridden, TextDirection overrideDirection, string fits)
+        {
+            // Arrange
+            var tb = CreateTextBlock(baseDirection, Plain(plain), Override(overridden, overrideDirection));
+            tb.MaxWidth = MeasureWidth(baseDirection, fits) + 1;
+            tb.MaxLines = 1;
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            AssertEllipsisEndsLine(tb, baseDirection);
+        }
+
+        // With Auto the direction comes from the first strong character outside isolates, so an
+        // override at the start doesn't decide it (UAX #9 rules P2 and P3).
+        [Fact]
+        void AutoDirectionSkipsOverrides()
+        {
+            AssertPartsLeftToRight(TextDirection.Auto,
+                new[] { Override("אבג", TextDirection.RTL), Plain(" abc def") },
+                "אבג", "abc", "def");
+        }
+
+        // With no strong character outside isolates, Auto is left to right (rule P3).
+        [Fact]
+        void AutoDirectionWithOnlyOverridesIsLeftToRight()
+        {
+            AssertPartsLeftToRight(TextDirection.Auto,
+                new[] { Override("אבג", TextDirection.RTL), Plain(" - "), Override("דהו", TextDirection.RTL) },
+                "אבג", "דהו");
+        }
+
+        // Auto takes one direction for the whole text block, from the first strong character in
+        // it, and uses it for the later paragraphs too (UAX #9 HL1).
+        [Theory]
+        [InlineData("abc\nאבג def", "אבג", "def")]
+        [InlineData("אבג\nabc דהו", "דהו", "abc")]
+        void AutoDirectionComesFromTheFirstParagraph(string text, string left, string right)
+        {
+            AssertWordsLeftToRight(TextDirection.Auto, text, left, right);
+        }
+
+        // Taking the direction off a run between layouts lays the text out as plain text again:
+        // nothing is left over from the isolates of the layout before.
+        [Fact]
+        void OverrideRemovedBetweenLayouts()
+        {
+            // Arrange
+            var text = "אבג abc דהו";
+            var tb = CreateTextBlock(TextDirection.LTR, Plain("אבג "), Override("abc", TextDirection.LTR), Plain(" דהו"));
+            tb.Layout();
+            AssertWordsInOrder(tb, text, "דהו", "abc", "אבג");
+            var plain = CreateTextBlock(TextDirection.LTR, text);
+            plain.Layout();
+
+            // Act
+            tb.ApplyStyle(text.IndexOf("abc"), 3, PlainStyle);
+            tb.Layout();
+
+            // Assert
+            AssertWordsInOrder(tb, text, "אבג", "abc", "דהו");
+            for (int i = 0; i < text.Length; i++)
+                Assert.Equal(XCoordOf(plain, i), XCoordOf(tb, i), 2);
+        }
+
+        // Hit testing the middle of each code point's caret cluster finds that code point again,
+        // next to and inside overrides too: the isolates around them take no room on the line.
+        [Theory]
+        [InlineData(TextDirection.LTR)]
+        [InlineData(TextDirection.RTL)]
+        void HitTestFindsEveryCodePointAroundOverrides(TextDirection baseDirection)
+        {
+            // Arrange
+            var parts = new[]
+            {
+                Plain("אבג "), Override("abc 12", TextDirection.LTR), Override("דהו ", TextDirection.RTL),
+                Plain("def\nזחט "), Override("ghi", TextDirection.LTR), Plain(" jkl"),
+            };
+            var text = string.Concat(parts.Select(p => p.Text));
+            var tb = CreateTextBlock(baseDirection, parts);
+
+            // Act
+            tb.Layout();
+
+            // Assert
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '\n')
+                    continue;
+                Assert.Equal(i, tb.GetCaretInfo(new CaretPosition(i)).CodePointIndex);
+                var run = RunAt(tb, i);
+                var hit = tb.HitTest(MiddleOf(run, i), run.Line.YCoord + run.Line.Height / 2);
+                Assert.Equal(i, hit.OverCodePointIndex);
+            }
         }
 
         static Style PlainStyle => new Style() { FontFamily = "Arial", FontSize = 20 };
@@ -464,6 +629,13 @@ namespace Topten.RichTextKit.Test
             return new Style() { FontFamily = "Arial", FontSize = 20, TextDirection = direction };
         }
 
+        static Style BoldOverrideStyle(TextDirection direction)
+        {
+            var style = OverrideStyle(direction);
+            style.FontWeight = 700;
+            return style;
+        }
+
         static TextBlock CreateTextBlock(TextDirection baseDirection, string text)
         {
             var tb = new TextBlock() { BaseDirection = baseDirection };
@@ -471,17 +643,17 @@ namespace Topten.RichTextKit.Test
             return tb;
         }
 
-        static (string Text, Style Style) Plain(string text)
+        internal static (string Text, Style Style) Plain(string text)
         {
             return (text, PlainStyle);
         }
 
-        static (string Text, Style Style) Override(string text, TextDirection direction)
+        internal static (string Text, Style Style) Override(string text, TextDirection direction)
         {
             return (text, OverrideStyle(direction));
         }
 
-        static TextBlock CreateTextBlock(TextDirection baseDirection, params (string Text, Style Style)[] parts)
+        internal static TextBlock CreateTextBlock(TextDirection baseDirection, params (string Text, Style Style)[] parts)
         {
             var tb = new TextBlock() { BaseDirection = baseDirection };
             foreach (var part in parts)
@@ -524,6 +696,32 @@ namespace Topten.RichTextKit.Test
         {
             var actual = words.OrderBy(w => RunAt(tb, text.IndexOf(w)).XCoord).ToArray();
             Assert.Equal(words, actual);
+        }
+
+        static void AssertEllipsisEndsLine(TextBlock tb, TextDirection baseDirection)
+        {
+            var runs = tb.Lines[0].Runs;
+            var ellipsis = runs.Single(r => r.RunKind == FontRunKind.Ellipsis);
+            var others = runs.Where(r => r != ellipsis).ToList();
+            if (baseDirection == TextDirection.LTR)
+                Assert.True(ellipsis.XCoord >= others.Max(Right) - Tolerance);
+            else
+                Assert.True(Right(ellipsis) <= others.Min(r => r.XCoord) + Tolerance);
+        }
+
+        static float XCoordOf(TextBlock tb, int codePointIndex)
+        {
+            return RunAt(tb, codePointIndex).GetXCoordOfCodePointIndex(codePointIndex);
+        }
+
+        // The x-coord halfway across a code point (one code point per cluster)
+        static float MiddleOf(FontRun run, int codePointIndex)
+        {
+            var leading = run.GetXCoordOfCodePointIndex(codePointIndex);
+            var trailing = codePointIndex + 1 < run.End
+                ? run.GetXCoordOfCodePointIndex(codePointIndex + 1)
+                : run.Direction == TextDirection.LTR ? Right(run) : run.XCoord;
+            return (leading + trailing) / 2;
         }
 
         static float Right(FontRun fr)

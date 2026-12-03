@@ -104,8 +104,17 @@ namespace Topten.RichTextKit
         FontVariant FontVariant { get; }
 
         /// <summary>
-        /// Text direction override for this span
+        /// The direction of the text in this run, or <see cref="TextDirection.Auto"/>
+        /// for none
         /// </summary>
+        /// <remarks>
+        /// Text with a direction is laid out as a bidi isolate with that direction
+        /// (LRI or RLI ... PDI, UAX #9), like <c>&lt;span dir="ltr"&gt;</c> or
+        /// <c>&lt;span dir="rtl"&gt;</c> in a browser: its content is ordered on its own,
+        /// and the text around it treats it as a neutral. It doesn't force every character
+        /// into that direction. Consecutive runs with the same direction are one isolate,
+        /// so a style change inside one doesn't split it.
+        /// </remarks>
         TextDirection TextDirection { get; }
 
         /// <summary>

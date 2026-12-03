@@ -73,4 +73,15 @@ namespace Topten.RichTextKit
         Unknown = 0xFF,
     }
 
+    static class DirectionalityExtensions
+    {
+        /// <summary>
+        /// Checks if a type opens an isolate (LRI, RLI or FSI)
+        /// </summary>
+        public static bool IsIsolateInitiator(this Directionality type)
+        {
+            return type == Directionality.LRI || type == Directionality.RLI || type == Directionality.FSI;
+        }
+    }
+
 }

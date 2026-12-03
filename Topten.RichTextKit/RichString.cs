@@ -228,6 +228,10 @@ namespace Topten.RichTextKit
         /// <summary>
         /// Changes the text direction
         /// </summary>
+        /// <remarks>
+        /// Text with a direction is laid out as a bidi isolate, like <c>&lt;span dir&gt;</c>
+        /// in a browser (see <see cref="IStyle.TextDirection"/>)
+        /// </remarks>
         /// <param name="value">The new text direction</param>
         /// <returns>A reference to the same RichString instance</returns>
         public RichString TextDirection(TextDirection value) => Append(new TextDirectionItem(value));

@@ -57,13 +57,54 @@ namespace Topten.RichTextKit
         public int ResolvedParagraphEmbeddingLevel => _paragraphEmbeddingLevel;
 
         /// <summary>
-        /// Process data from a BidiData instance
+        /// Process data from a BidiData instance as one paragraph (see
+        /// <see cref="ProcessParagraphs"/> for data that holds several)
         /// </summary>
         /// <param name="data">The data to process</param>
-        /// <param name="levels">Receives the resolved level of each code point; every entry is written</param>
+        /// <param name="levels">Receives the resolved level of each entry in the data; every entry is written</param>
         public void Process(BidiData data, Slice<sbyte> levels)
         {
             Process(data.Types, data.PairedBracketTypes, data.PairedBracketValues, data.ParagraphEmbeddingLevel, data.HasBrackets, data.HasEmbeddings, data.HasIsolates, levels);
+        }
+
+        /// <summary>
+        /// Process data from a BidiData instance that may hold several paragraphs, each
+        /// ending with a paragraph separator, and resolve each of them on its own (rule P1).
+        /// They all get the same paragraph embedding level: the one the data was given or,
+        /// if that is auto (2), the one the first strong character outside an isolate gives
+        /// (rules P2 and P3 applied to the whole data, as a higher-level protocol may, HL1).
+        /// </summary>
+        /// <param name="data">The data to process</param>
+        /// <param name="levels">Receives the resolved level of each entry in the data</param>
+        /// <returns>The paragraph embedding level</returns>
+        public sbyte ProcessParagraphs(BidiData data, Slice<sbyte> levels)
+        {
+            var types = data.Types;
+            if (levels.Length != types.Length)
+                throw new ArgumentException("Levels must be the same length as the input data");
+
+            var paragraphLevel = data.ParagraphEmbeddingLevel == 2 ? ResolveEmbeddingLevel(types) : data.ParagraphEmbeddingLevel;
+
+            int start = 0;
+            while (start < types.Length)
+            {
+                int end = start;
+                while (end < types.Length && types[end] != Directionality.B)
+                    end++;
+                if (end < types.Length)
+                    end++;
+
+                int length = end - start;
+                Process(types.SubSlice(start, length),
+                    data.PairedBracketTypes.SubSlice(start, length),
+                    data.PairedBracketValues.SubSlice(start, length),
+                    paragraphLevel, data.HasBrackets, data.HasEmbeddings, data.HasIsolates,
+                    levels.SubSlice(start, length));
+                start = end;
+            }
+
+            _paragraphEmbeddingLevel = paragraphLevel;
+            return paragraphLevel;
         }
 
         /// <summary>
@@ -248,7 +289,7 @@ namespace Topten.RichTextKit
             for (int i = 0; i < _originalTypes.Length; i++)
             {
                 var t = _originalTypes[i];
-                if (t == Directionality.LRI || t == Directionality.RLI || t == Directionality.FSI)
+                if (t.IsIsolateInitiator())
                 {
                     _pendingIsolateOpenings.Push(i);
                     _hasIsolates = true;
@@ -528,40 +569,47 @@ namespace Topten.RichTextKit
 
         /// <summary>
         /// Resolve the paragraph embedding level if not explicitly passed
-        /// by the caller. Also used by rule X5c for FSI isolating sequences.
+        /// by the caller (rules P2 and P3): the level of the first strong
+        /// character outside an isolate. Also used by rule X5c for FSI
+        /// isolating sequences, and for several paragraphs at once, where an
+        /// isolate without a PDI ends at the end of its paragraph.
         /// </summary>
         /// <param name="data">The data to be evaluated</param>
         /// <returns>The resolved embedding level</returns>
-        public sbyte ResolveEmbeddingLevel(Slice<Directionality> data)
+        public static sbyte ResolveEmbeddingLevel(Slice<Directionality> data)
         {
-            // P2
+            // P2. Counting the open isolates matches them to their PDIs as rule BD9 does.
+            int isolateDepth = 0;
             for (var i = 0; i < data.Length; ++i)
             {
                 switch (data[i])
                 {
                     case Directionality.L:
                         // P3
-                        return 0;
+                        if (isolateDepth == 0)
+                            return 0;
+                        break;
 
                     case Directionality.AL:
                     case Directionality.R:
                         // P3
-                        return 1;
+                        if (isolateDepth == 0)
+                            return 1;
+                        break;
 
                     case Directionality.FSI:
                     case Directionality.LRI:
                     case Directionality.RLI:
-                        // Skip isolate pairs
-                        // (Because we're working with a slice, we need to adjust the indicies
-                        //  we're using for the isolatePairs map)
-                        if (_isolatePairs.TryGetValue(data.Start + i, out i))
-                        {
-                            i -= data.Start;
-                        }
-                        else
-                        {
-                            i = data.Length;
-                        }
+                        isolateDepth++;
+                        break;
+
+                    case Directionality.PDI:
+                        if (isolateDepth > 0)
+                            isolateDepth--;
+                        break;
+
+                    case Directionality.B:
+                        isolateDepth = 0;
                         break;
                 }
             }
@@ -663,7 +711,7 @@ namespace Topten.RichTextKit
             // Work out eos
             var lastType = _workingTypes[lastCharIndex];
             int nextLevel;
-            if (lastType == Directionality.LRI || lastType == Directionality.RLI || lastType == Directionality.FSI)
+            if (lastType.IsIsolateInitiator())
             {
                 nextLevel = _paragraphEmbeddingLevel;
             }
@@ -771,7 +819,7 @@ namespace Topten.RichTextKit
                     // PDI and concatenate that run to this one
                     int lastCharacterIndex = _isolatedRunMapping[_isolatedRunMapping.Length - 1];
                     var lastType = _originalTypes[lastCharacterIndex];
-                    if ((lastType == Directionality.LRI || lastType == Directionality.RLI || lastType == Directionality.FSI) &&
+                    if (lastType.IsIsolateInitiator() &&
                             _isolatePairs.TryGetValue(lastCharacterIndex, out var nextRunIndex))
                     {
                         // Find the continuing run index
@@ -1395,7 +1443,7 @@ namespace Topten.RichTextKit
         /// <param name="originalTypes">The original Directionality types of the paragraph</param>
         /// <param name="levels">The resolved levels to be updated</param>
         /// <param name="paragraphEmbeddingLevel">The paragraph embedding level</param>
-        internal static void ResetWhitespaceLevels(Slice<Directionality> originalTypes, Slice<sbyte> levels, sbyte paragraphEmbeddingLevel)
+        static void ResetWhitespaceLevels(Slice<Directionality> originalTypes, Slice<sbyte> levels, sbyte paragraphEmbeddingLevel)
         {
             for (int i = 0; i < levels.Length; i++)
             {
@@ -1432,62 +1480,6 @@ namespace Topten.RichTextKit
                 {
                     break;
                 }
-            }
-        }
-
-        /// <summary>
-        /// Checks if a range holds a paragraph separator, or is joined to one on either
-        /// side by nothing but neutrals.
-        /// </summary>
-        /// <param name="types">The Directionality types of the whole text</param>
-        /// <param name="start">The start of the range</param>
-        /// <param name="length">The length of the range</param>
-        /// <returns>True if the range reaches a paragraph separator</returns>
-        internal static bool ReachesParagraphSeparator(Slice<Directionality> types, int start, int length)
-        {
-            int end = start + length;
-
-            for (int i = start; i < end; i++)
-            {
-                if (types[i] == Directionality.B)
-                    return true;
-            }
-
-            int after = end;
-            while (after < types.Length && IsPlainNeutral(types[after]))
-                after++;
-            if (after < types.Length && types[after] == Directionality.B)
-                return true;
-
-            int before = start - 1;
-            while (before >= 0 && IsPlainNeutral(types[before]))
-                before--;
-            return before >= 0 && types[before] == Directionality.B;
-        }
-
-        /// <summary>
-        /// Check if a directionality is neutral in rules N1 and N2 when it is joined to an
-        /// override (a run of neutrals) by nothing but other such types. Separators and
-        /// terminators (CS, ES, ET) are only something else next to a number, and a
-        /// nonspacing mark takes the type of what is before it; a number isn't one of
-        /// these types, and neither is a paragraph separator or an isolate control.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static bool IsPlainNeutral(Directionality biditype)
-        {
-            switch (biditype)
-            {
-                case Directionality.S:
-                case Directionality.WS:
-                case Directionality.ON:
-                case Directionality.BN:
-                case Directionality.CS:
-                case Directionality.ES:
-                case Directionality.ET:
-                case Directionality.NSM:
-                    return true;
-                default:
-                    return false;
             }
         }
 
