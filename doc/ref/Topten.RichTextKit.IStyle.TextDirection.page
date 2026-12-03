@@ -19,11 +19,18 @@ import: "../.common.page"
 
 
 
-<p>Text direction override for this span</p>
+<p>The direction of the text in this run, or <a href="./../ref/Topten.RichTextKit.TextDirection#Topten.RichTextKit-TextDirection-Auto">TextDirection.Auto</a>
+for none</p>
 
 
 <pre class="language-csharp"><code class="language-csharp">public TextDirection TextDirection { get; }</code></pre>
 
+<h2 id="remarks">Remarks</h2><p>Text with a direction is laid out as a bidi isolate with that direction
+(LRI or RLI ... PDI, UAX #9), like <code>&lt;span dir=&quot;ltr&quot;&gt;</code> or
+<code>&lt;span dir=&quot;rtl&quot;&gt;</code> in a browser: its content is ordered on its own,
+and the text around it treats it as a neutral. It doesn't force every character
+into that direction. Consecutive runs with the same direction are one isolate,
+so a style change inside one doesn't split it.</p>
 
 <h2 id="property-type">Property Type</h2>    <table class="name-description">
         <tr>

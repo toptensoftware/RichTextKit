@@ -28,6 +28,8 @@ import: "../.common.page"
 
 <pre class="language-csharp"><code class="language-csharp">public RichString TextDirection(TextDirection value);</code></pre>
 
+<h2 id="remarks">Remarks</h2><p>Text with a direction is laid out as a bidi isolate, like <code>&lt;span dir&gt;</code>
+in a browser (see <a href="./../ref/Topten.RichTextKit.IStyle.TextDirection">IStyle.TextDirection</a>)</p>
 
 <h2 id="parameters">Parameters</h2>    <table class="name-description">
             <tr>

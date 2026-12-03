@@ -25,6 +25,13 @@ left to right, or right to left)</p>
 
 <pre class="language-csharp"><code class="language-csharp">public TextDirection BaseDirection { get; set; }</code></pre>
 
+<h2 id="remarks">Remarks</h2><p>Each paragraph of the text (up to a paragraph separator such as \n, \r or
+U+2029, but not the line separator U+2028) is ordered on its own, but all of
+them have this direction. With
+<a href="./../ref/Topten.RichTextKit.TextDirection#Topten.RichTextKit-TextDirection-Auto">TextDirection.Auto</a> it is taken from the first strong character of
+the whole text block (outside isolates), and used for every paragraph in it. For
+a direction per paragraph, use a text block per paragraph, as
+<a href="./../ref/Topten.RichTextKit.RichString.Paragraph">RichString.Paragraph()</a> and the editor's text document do.</p>
 
 <h2 id="property-type">Property Type</h2>    <table class="name-description">
         <tr>

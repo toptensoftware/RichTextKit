@@ -124,7 +124,8 @@ font; otherwise False (defaults to false).</p>
             </tr>
             <tr>
                 <td><a href="./../ref/Topten.RichTextKit.Style.TextDirection">TextDirection</a></td>
-                <td><p>Text direction override for this span</p>
+                <td><p>The direction of the text in this run, or <a href="./../ref/Topten.RichTextKit.TextDirection#Topten.RichTextKit-TextDirection-Auto">TextDirection.Auto</a>
+for none</p>
 </td>
             </tr>
             <tr>
