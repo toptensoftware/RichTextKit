@@ -12,6 +12,10 @@ All notable changes to RichTextKit. For versions before 0.6.170, see the
 - Characters in even-numbered Unicode planes (such as CJK Extension B, and
   the tag characters in the England, Scotland and Wales flag emoji) were
   decoded to the wrong code point and shown as missing glyphs (#148)
+- Unpaired surrogates in text are now shown as U+FFFD (the replacement
+  character). Before, they became invalid code points, a high surrogate
+  swallowed the character after it, and a lone low surrogate threw off
+  UTF-16 to UTF-32 offset mapping for the rest of the text
 
 ## 0.7.176
 

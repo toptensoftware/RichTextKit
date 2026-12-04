@@ -45,6 +45,34 @@ namespace Topten.RichTextKit.Test
             Assert.Equal(str, buf.ToString());
         }
 
+        // Inputs are escaped (and unescaped in the test) because xUnit can't
+        // serialize strings containing unpaired surrogates.
+        [Theory]
+        [InlineData(@"a\uD83Cb", "a�b")]           // high surrogate followed by a non-surrogate
+        [InlineData(@"a\uD83C", "a�")]             // high surrogate at end of text
+        [InlineData(@"a\uD83C🌐", "a�\U0001F310")]   // high surrogate followed by a valid pair
+        [InlineData(@"a\uDF10b", "a�b")]           // lone low surrogate
+        [InlineData(@"\uDF10\uD83C", "��")]   // low then high (reversed pair)
+        public void AddText_ReplacesUnpairedSurrogates(string escapedInput, string expected)
+        {
+            // Arrange
+            var input = System.Text.RegularExpressions.Regex.Unescape(escapedInput);
+            var buf = new Utf32Buffer();
+
+            // Act
+            buf.Add(input);
+
+            // Assert: each unpaired surrogate becomes one U+FFFD...
+            Assert.Equal(expected, buf.ToString());
+
+            // ...and offsets still map to the original UTF-16 positions
+            Assert.Equal(input.Length, buf.Utf32OffsetToUtf16Offset(buf.Length));
+            for (int i32 = 0; i32 < buf.Length; i32++)
+            {
+                Assert.Equal(i32, buf.Utf16OffsetToUtf32Offset(buf.Utf32OffsetToUtf16Offset(i32)));
+            }
+        }
+
         [Fact]
         public void InsertText()
         {

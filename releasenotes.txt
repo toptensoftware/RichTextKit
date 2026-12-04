@@ -4,5 +4,8 @@ Fixes:
 - Characters in even-numbered Unicode planes (such as CJK Extension B, and
   the England, Scotland and Wales flag emoji) were decoded to the wrong
   code point and shown as missing glyphs
+- Unpaired surrogates in text are now shown as U+FFFD instead of becoming
+  invalid code points or swallowing the next character, and no longer
+  throw off UTF-16 to UTF-32 offset mapping
 
 Full changelog: https://github.com/toptensoftware/RichTextKit/blob/main/CHANGELOG.md

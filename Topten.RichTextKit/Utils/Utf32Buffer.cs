@@ -146,18 +146,19 @@ namespace Topten.RichTextKit.Utils
                             continue;
                         }
 
-                        if (ch >= 0xD800 && ch <= 0xDFFF)
+                        if (char.IsSurrogate(ch))
                         {
-                            if (ch <= 0xDBFF)
+                            if (char.IsHighSurrogate(ch) && pSrc < pSrcEnd && char.IsLowSurrogate(*pSrc))
                             {
-                                // High surrogate
-                                var chL = pSrc < pSrcEnd ? (*pSrc++) : 0;
+                                // Surrogate pair
+                                char chL = *pSrc++;
                                 *pDest++ = 0x10000 + ((ch - 0xD800) << 10) + (chL - 0xDC00);
                             }
                             else
                             {
-                                // Single low surrogte?
-                                *pDest++ = 0x10000 + ch - 0xDC00;
+                                // Unpaired surrogate.  Leave whatever follows to be
+                                // decoded on its own, so offsets still map one to one.
+                                *pDest++ = 0xFFFD;
                             }
                         }
                         else
