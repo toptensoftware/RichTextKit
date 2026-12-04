@@ -5,6 +5,11 @@ All notable changes to RichTextKit. For versions before 0.6.170, see the
 
 ## Next release
 
+### Fixed
+
+- Painting text with `Style.HaloBlur`, or with an `ImeInput` or `ImeConverted`
+  underline, leaked native memory on every paint (#147)
+
 ## 0.7.176
 
 ### Fixed

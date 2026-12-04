@@ -149,6 +149,59 @@ namespace Topten.RichTextKit.Test
         }
 
         [Fact]
+        void HaloBlurMaskFilterIsDisposedAfterPaint()
+        {
+            // Arrange
+            var tb = new TextBlock();
+            tb.AddText("Blur", new Style() { FontFamily = "Arial", FontSize = 30, HaloColor = SKColors.Yellow, HaloWidth = 2, HaloBlur = 3 });
+            var filters = new List<SKMaskFilter>();
+            var options = new TextPaintOptions()
+            {
+                ConfigurePaint = (paint, style, isHalo) =>
+                {
+                    if (isHalo)
+                        filters.Add(paint.MaskFilter);
+                }
+            };
+
+            // Act
+            Render(tb, options);
+
+            // Assert: the blur RichTextKit created was released, not leaked
+            Assert.NotEmpty(filters);
+            Assert.All(filters, f => Assert.Equal(IntPtr.Zero, f.Handle));
+        }
+
+        [Fact]
+        void UserMaskFilterIsNotDisposedAfterPaint()
+        {
+            // Arrange: one user-owned blur reused across all runs, including a halo blur run
+            var tb = BuildBlock();
+            tb.AddText(" Blur", new Style() { FontFamily = "Arial", FontSize = 30, HaloColor = SKColors.Yellow, HaloWidth = 2, HaloBlur = 3 });
+            using (var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 4))
+            {
+                int calls = 0;
+                var options = new TextPaintOptions()
+                {
+                    ConfigurePaint = (paint, style, isHalo) =>
+                    {
+                        paint.MaskFilter = blur;
+                        calls++;
+                    }
+                };
+
+                // Act: paint twice so the filter is reused after the first pass
+                Render(tb, options);
+                var bytes = Render(tb, options);
+
+                // Assert
+                Assert.True(calls > 2);
+                Assert.NotEqual(IntPtr.Zero, blur.Handle);
+                Assert.True(CountNonWhite(bytes) > 0);
+            }
+        }
+
+        [Fact]
         void UnsetAndNoOpCallbackGiveIdenticalOutput()
         {
             // Arrange

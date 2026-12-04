@@ -1,1 +1,5 @@
+Fixes:
+- Painting text with Style.HaloBlur, or with an ImeInput or ImeConverted
+  underline, leaked native memory on every paint
+
 Full changelog: https://github.com/toptensoftware/RichTextKit/blob/main/CHANGELOG.md

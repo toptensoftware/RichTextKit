@@ -614,6 +614,12 @@ namespace Topten.RichTextKit
             // Text
             var paint = ctx.PaintText;
             var paintHalo = ctx.PaintHalo;
+
+            // Native objects created for this run, disposed once painted.  Only
+            // dispose what we create here: ConfigurePaint may set user-owned ones.
+            SKMaskFilter haloBlur = null;
+            SKPathEffect dash = null;
+            SKPathEffect dashHalo = null;
             try
             {
                 // Work out font variant adjustments
@@ -641,7 +647,7 @@ namespace Topten.RichTextKit
                     paintHalo.StrokeCap = SKStrokeCap.Square;
                     paintHalo.StrokeJoin = SKStrokeJoin.Round;
                     if (Style.HaloBlur > 0)
-                        paintHalo.MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Style.HaloBlur);
+                        paintHalo.MaskFilter = haloBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Style.HaloBlur);
                 }
 
                 // Let the caller change the paints
@@ -729,13 +735,9 @@ namespace Topten.RichTextKit
                                 switch (Style.Underline)
                                 {
                                     case UnderlineStyle.ImeInput:
-                                        paint.PathEffect = SKPathEffect.CreateDash(new float[] { paint.StrokeWidth, paint.StrokeWidth }, paint.StrokeWidth);
-                                        paintHalo.PathEffect = SKPathEffect.CreateDash(new float[] { paintHalo.StrokeWidth, paintHalo.StrokeWidth }, paintHalo.StrokeWidth);
-                                        break;
-
                                     case UnderlineStyle.ImeConverted:
-                                        paint.PathEffect = SKPathEffect.CreateDash(new float[] { paint.StrokeWidth, paint.StrokeWidth }, paint.StrokeWidth);
-                                        paintHalo.PathEffect = SKPathEffect.CreateDash(new float[] { paintHalo.StrokeWidth, paintHalo.StrokeWidth }, paintHalo.StrokeWidth);
+                                        paint.PathEffect = dash = CreateDash(paint.StrokeWidth);
+                                        paintHalo.PathEffect = dashHalo = CreateDash(paintHalo.StrokeWidth);
                                         break;
 
                                     case UnderlineStyle.ImeTargetConverted:
@@ -789,7 +791,19 @@ namespace Topten.RichTextKit
                 // Reset the paints to their defaults, ready for the next run
                 paint.Reset();
                 paintHalo.Reset();
+
+                haloBlur?.Dispose();
+                dash?.Dispose();
+                dashHalo?.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Create a dash path effect with equal dash and gap lengths
+        /// </summary>
+        static SKPathEffect CreateDash(float length)
+        {
+            return SKPathEffect.CreateDash(new float[] { length, length }, length);
         }
         
         /// <summary>
