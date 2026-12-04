@@ -9,6 +9,9 @@ All notable changes to RichTextKit. For versions before 0.6.170, see the
 
 - Painting text with `Style.HaloBlur`, or with an `ImeInput` or `ImeConverted`
   underline, leaked native memory on every paint (#147)
+- Characters in even-numbered Unicode planes (such as CJK Extension B, and
+  the tag characters in the England, Scotland and Wales flag emoji) were
+  decoded to the wrong code point and shown as missing glyphs (#148)
 
 ## 0.7.176
 

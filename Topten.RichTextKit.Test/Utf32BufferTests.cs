@@ -104,7 +104,7 @@ namespace Topten.RichTextKit.Test
         }
 
 
-        const string mixedString = "This\na\nstring\n🌐 🍪 🍕 🚀\n يتكلّم \n हालाँकि प्रचलित रूप पूज 緳 踥踕";
+        const string mixedString = "This\na\nstring\n🌐 🍪 🍕 🚀\n يتكلّم \n हालाँकि प्रचलित रूप पूज 緳 踥踕 \U00020BB7";
 
 
         [Fact]
@@ -143,8 +143,7 @@ namespace Topten.RichTextKit.Test
                 if (ch >= 0xD800 && ch <= 0xDFFF)
                 {
                     var chL = mixedString[i+1];
-                    var ch32actual = 0x10000 | ((ch - 0xD800) << 10) | (chL - 0xDC00);
-                    Assert.Equal(ch32, ch32actual);
+                    Assert.Equal(char.ConvertToUtf32(ch, chL), ch32);
                     i++;
                 }
                 else if (ch == '\r' && mixedString[i+1] == '\n')

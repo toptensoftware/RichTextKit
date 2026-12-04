@@ -1,5 +1,8 @@
 Fixes:
 - Painting text with Style.HaloBlur, or with an ImeInput or ImeConverted
   underline, leaked native memory on every paint
+- Characters in even-numbered Unicode planes (such as CJK Extension B, and
+  the England, Scotland and Wales flag emoji) were decoded to the wrong
+  code point and shown as missing glyphs
 
 Full changelog: https://github.com/toptensoftware/RichTextKit/blob/main/CHANGELOG.md
