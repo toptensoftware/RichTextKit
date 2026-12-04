@@ -3,13 +3,13 @@
 using System;
 using System.Reflection;
 [assembly: AssemblyCopyright("Copyright © 2019-2026 Topten Software. All Rights Reserved")]
-[assembly: AssemblyVersion("0.7.176")]
-[assembly: AssemblyFileVersion("0.7.176")]
+[assembly: AssemblyVersion("0.7.177")]
+[assembly: AssemblyFileVersion("0.7.177")]
 [assembly: AssemblyCompany("Topten Software")]
 [assembly: AssemblyProduct("Topten.RichTextKit")]
 
 static class BuildInfo
 {
-	public static DateTime Date = new DateTime(2026, 12, 3, 1, 44, 52, DateTimeKind.Utc);
+	public static DateTime Date = new DateTime(2026, 12, 4, 23, 41, 21, DateTimeKind.Utc);
 }
 	
