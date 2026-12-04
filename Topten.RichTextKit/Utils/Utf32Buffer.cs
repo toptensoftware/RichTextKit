@@ -152,7 +152,7 @@ namespace Topten.RichTextKit.Utils
                             {
                                 // High surrogate
                                 var chL = pSrc < pSrcEnd ? (*pSrc++) : 0;
-                                *pDest++ = 0x10000 | ((ch - 0xD800) << 10) | (chL - 0xDC00);
+                                *pDest++ = 0x10000 + ((ch - 0xD800) << 10) + (chL - 0xDC00);
                             }
                             else
                             {

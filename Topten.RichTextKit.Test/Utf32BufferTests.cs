@@ -25,6 +25,26 @@ namespace Topten.RichTextKit.Test
             Assert.Equal(str, buf.ToString());
         }
 
+        [Theory]
+        [InlineData("\U0001F310", 0x1F310)]     // plane 1
+        [InlineData("\U00020BB7", 0x20BB7)]     // plane 2 (CJK Extension B)
+        [InlineData("\U00030000", 0x30000)]     // plane 3
+        [InlineData("\U000E0067", 0xE0067)]     // plane 14 (tag character, used by subdivision flags)
+        [InlineData("\U0010FFFD", 0x10FFFD)]    // plane 16
+        public void AddText_DecodesSurrogatePairs(string str, int expectedCodePoint)
+        {
+            // Arrange
+            var buf = new Utf32Buffer();
+
+            // Act
+            buf.Add(str);
+
+            // Assert
+            Assert.Equal(1, buf.Length);
+            Assert.Equal(expectedCodePoint, buf[0]);
+            Assert.Equal(str, buf.ToString());
+        }
+
         [Fact]
         public void InsertText()
         {
