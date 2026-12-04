@@ -26,11 +26,13 @@ namespace Topten.RichTextKit.Test
         }
 
         [Theory]
+        [InlineData("\U00010000", 0x10000)]     // first code point outside plane 0
         [InlineData("\U0001F310", 0x1F310)]     // plane 1
         [InlineData("\U00020BB7", 0x20BB7)]     // plane 2 (CJK Extension B)
         [InlineData("\U00030000", 0x30000)]     // plane 3
         [InlineData("\U000E0067", 0xE0067)]     // plane 14 (tag character, used by subdivision flags)
         [InlineData("\U0010FFFD", 0x10FFFD)]    // plane 16
+        [InlineData("\U0010FFFF", 0x10FFFF)]    // last code point (low surrogate 0xDFFF)
         public void AddText_DecodesSurrogatePairs(string str, int expectedCodePoint)
         {
             // Arrange
@@ -53,6 +55,9 @@ namespace Topten.RichTextKit.Test
         [InlineData(@"a\uD83C🌐", "a�\U0001F310")]   // high surrogate followed by a valid pair
         [InlineData(@"a\uDF10b", "a�b")]           // lone low surrogate
         [InlineData(@"\uDF10\uD83C", "��")]   // low then high (reversed pair)
+        [InlineData(@"a\uDF10\uDF10b", "a��b")]    // two low surrogates
+        [InlineData(@"a\uD83C！", "a�！")]       // high surrogate followed by a unit above the low surrogates
+        [InlineData(@"a\uD83C\nb", "a�\nb")]       // high surrogate followed by a line break
         public void AddText_ReplacesUnpairedSurrogates(string escapedInput, string expected)
         {
             // Arrange
@@ -71,6 +76,21 @@ namespace Topten.RichTextKit.Test
             {
                 Assert.Equal(i32, buf.Utf16OffsetToUtf32Offset(buf.Utf32OffsetToUtf16Offset(i32)));
             }
+        }
+
+        [Fact]
+        public void AddSpan_DoesNotReadPastItsEnd()
+        {
+            // Arrange
+            // The span ends after the high surrogate; the low surrogate after it isn't part of the input
+            var buf = new Utf32Buffer();
+            var span = "😀".AsSpan(0, 1);
+
+            // Act
+            buf.Add(span);
+
+            // Assert
+            Assert.Equal("�", buf.ToString());
         }
 
         [Fact]
