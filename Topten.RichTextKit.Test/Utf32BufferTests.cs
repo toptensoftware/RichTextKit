@@ -50,14 +50,14 @@ namespace Topten.RichTextKit.Test
         // Inputs are escaped (and unescaped in the test) because xUnit can't
         // serialize strings containing unpaired surrogates.
         [Theory]
-        [InlineData(@"a\uD83Cb", "a�b")]           // high surrogate followed by a non-surrogate
-        [InlineData(@"a\uD83C", "a�")]             // high surrogate at end of text
-        [InlineData(@"a\uD83C🌐", "a�\U0001F310")]   // high surrogate followed by a valid pair
-        [InlineData(@"a\uDF10b", "a�b")]           // lone low surrogate
-        [InlineData(@"\uDF10\uD83C", "��")]   // low then high (reversed pair)
-        [InlineData(@"a\uDF10\uDF10b", "a��b")]    // two low surrogates
-        [InlineData(@"a\uD83C！", "a�！")]       // high surrogate followed by a unit above the low surrogates
-        [InlineData(@"a\uD83C\nb", "a�\nb")]       // high surrogate followed by a line break
+        [InlineData(@"a\uD83Cb", "a\uFFFDb")]           // high surrogate followed by a non-surrogate
+        [InlineData(@"a\uD83C", "a\uFFFD")]             // high surrogate at end of text
+        [InlineData(@"a\uD83C\uD83C\uDF10", "a\uFFFD\U0001F310")]   // high surrogate followed by a valid pair
+        [InlineData(@"a\uDF10b", "a\uFFFDb")]           // lone low surrogate
+        [InlineData(@"\uDF10\uD83C", "\uFFFD\uFFFD")]   // low then high (reversed pair)
+        [InlineData(@"a\uDF10\uDF10b", "a\uFFFD\uFFFDb")]    // two low surrogates
+        [InlineData(@"a\uD83C\uFF01", "a\uFFFD\uFF01")]       // high surrogate followed by a unit above the low surrogates
+        [InlineData(@"a\uD83C\nb", "a\uFFFD\nb")]       // high surrogate followed by a line break
         public void AddText_ReplacesUnpairedSurrogates(string escapedInput, string expected)
         {
             // Arrange
@@ -84,13 +84,13 @@ namespace Topten.RichTextKit.Test
             // Arrange
             // The span ends after the high surrogate; the low surrogate after it isn't part of the input
             var buf = new Utf32Buffer();
-            var span = "😀".AsSpan(0, 1);
+            var span = "\U0001F600".AsSpan(0, 1);
 
             // Act
             buf.Add(span);
 
             // Assert
-            Assert.Equal("�", buf.ToString());
+            Assert.Equal("\uFFFD", buf.ToString());
         }
 
         [Fact]
