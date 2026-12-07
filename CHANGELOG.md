@@ -13,9 +13,9 @@ All notable changes to RichTextKit. For versions before 0.6.170, see the
   right-to-left paragraph a ZWJ emoji sequence such as the family 👨‍👩‍👧‍👦 was
   drawn as separate people. A Hebrew, Arabic or Persian word with one of
   these characters in it was shaped in pieces and, in a left-to-right
-  paragraph, its two halves were drawn in the wrong order. Text that also
-  had an embedding, override or isolate control in the same paragraph wasn't
-  affected
+  paragraph, its two halves were drawn in the wrong order. Text with an
+  embedding or override control in it, or with an isolate control in the
+  same paragraph, wasn't affected
 
 ## 0.7.177
 

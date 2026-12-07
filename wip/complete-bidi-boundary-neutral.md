@@ -42,8 +42,8 @@ puts its two halves in the wrong visual order.
 **Why the conformance tests missed it.** `BidiTest.cs` calls `Process` with
 `hasEmbeddings: null`, which `Bidi` treats as true. `BidiCharacterTest.cs`
 goes through `BidiData`, but the data file marks BN levels as `x` (not
-checked) and has few lines where a BN without embeddings changes a level
-next to it.
+checked), and the code review found no line in it with one of the common BN
+code points and no embedding or isolate control.
 
 **Fix.** `BidiData.Init` sets the flag for every type rule X9 removes, using
 `Bidi.IsRemovedByX9` (the one definition of that set). The flag is renamed
@@ -53,8 +53,8 @@ the matching parameter and field in `Bidi`.
 **Files.**
 - `Topten.RichTextKit/BidiAlgorithm/BidiData.cs` (`Init`)
 - `Topten.RichTextKit/BidiAlgorithm/Bidi.cs` (flag name and comment only)
-- `Topten.RichTextKit.Test/BidiBoundaryNeutralTests.cs` (new, 20 cases; 15
-  fail without the fix)
+- `Topten.RichTextKit.Test/BidiBoundaryNeutralTests.cs` (new, 31 cases; 23
+  fail on `main`, the rest guard behaviour that was already right)
 - `CHANGELOG.md`, `releasenotes.txt`
 
 **Running the tests on this machine.** Only the .NET 10 runtime is
@@ -83,6 +83,24 @@ which also changes line break, grapheme and word boundary classes (and the
 generator doesn't know the line break classes added in Unicode 15.1), so it
 is a job of its own.
 
+**Code review (after the first commit).** No defect found. Acted on: tests
+for the text direction override path, a BN first in a paragraph, beside
+whitespace and a tab, rules W4 and N0, several BNs in a row and an emoji
+tag sequence; a check that the font joined the family at all; and wording
+in comments, the changelog and these notes. Left open:
+
+- `BidiData.InsertIsolates` turns a stray PDI inside an override into a BN
+  without setting `HasX9Removals`. Safe today, as that paragraph always has
+  an inserted isolate.
+- A BN directly before right-to-left text at a direction boundary (ZWJ then
+  an Arabic letter at the start of a left-to-right paragraph) is in the run
+  before the letter. Same as before the fix, and what section 5.2 says.
+- One BN anywhere puts every paragraph of the block on the X9 path. Being
+  looked into separately.
+- Not from this change: `SetPairedBracketDirection` in `Bidi.cs` writes to
+  `_runOriginalTypes` in its first loop where its second writes to
+  `_runResolvedTypes`. It looks like a typo and changes the caller's data.
+
 ## Flagged assumptions
 - Renamed the internal `HasEmbeddings` flag rather than keeping the name
   with a wider meaning. `Bidi` and `BidiData` are internal, so this isn't a
@@ -90,11 +108,13 @@ is a job of its own.
 - The `TextBlock` tests use whatever font the machine's fallback picks for
   the emoji, so they compare the RTL layout with the LTR one (same glyphs,
   one run) instead of expecting a named font.
-- A BN after the last character of a paragraph takes the level of the
-  character before it, not the paragraph level (rule L1 would give it the
-  paragraph level if it were kept). That is what `Bidi` already did for
-  text with embeddings, and it keeps a trailing ZWJ in the run of the letter
-  it joins to.
+- A BN takes the level of the character before it, or the paragraph level
+  if it is first. That is what `Bidi` already did for text with embeddings
+  and what UAX #9 section 5.2 says for implementations that keep BNs, and
+  it keeps a trailing ZWJ in the run of the letter it joins to. The level
+  of a BN directly before a tab or paragraph separator is the one case left
+  to the implementation (`Bidi` applies rule L1 first and then this), so the
+  test for it doesn't check that level.
 - The changelog entry cites no PR number, as there isn't one yet.
 
 ## Plan
@@ -104,3 +124,4 @@ is a job of its own.
       in an RTL paragraph as in an LTR one.
 - [x] 2. Fix `BidiData.Init` and rename the flag. Build, run all tests.
 - [x] 3. Add the fix to `CHANGELOG.md` and `releasenotes.txt`.
+- [x] 4. Add the test cases and wording fixes from the code review.

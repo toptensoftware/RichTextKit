@@ -1,4 +1,4 @@
-Fixed:
+Fixes:
 - Text with a zero width joiner, zero width non-joiner, soft hyphen or
   another boundary neutral character next to right-to-left text was split
   into runs with different directions. A ZWJ emoji sequence (such as a

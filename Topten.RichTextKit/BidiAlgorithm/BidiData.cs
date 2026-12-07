@@ -46,11 +46,12 @@ namespace Topten.RichTextKit
         bool _hasBrackets;
         public bool HasBrackets => _hasBrackets;
 
-        /// <summary>
-        /// True if the data holds any type that rule X9 removes: an embedding or
-        /// override control, a PDF or a boundary neutral (such as a zero width joiner)
-        /// </summary>
         bool _hasX9Removals;
+
+        /// <summary>
+        /// True if the code points include any type that rule X9 removes: an embedding
+        /// or override control, a PDF or a boundary neutral (such as a zero width joiner)
+        /// </summary>
         public bool HasX9Removals => _hasX9Removals;
 
         bool _hasIsolates;

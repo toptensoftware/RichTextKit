@@ -317,7 +317,7 @@ namespace Topten.RichTextKit
             // Rule X1 - every code point starts at the paragraph embedding level
             _resolvedLevels.Fill(_paragraphEmbeddingLevel);
 
-            // Nothing else to do without explicit embeddings or isolates
+            // Nothing else to do without isolates or anything that rule X9 removes
             if (!_hasIsolates && !_hasX9Removals)
                 return;
 
