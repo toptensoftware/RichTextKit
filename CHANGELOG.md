@@ -15,7 +15,7 @@ All notable changes to RichTextKit. For versions before 0.6.170, see the
   these characters in it was shaped in pieces and, in a left-to-right
   paragraph, its two halves were drawn in the wrong order. Text with an
   embedding or override control in it, or with an isolate control in the
-  same paragraph, wasn't affected
+  same paragraph, wasn't affected (#150)
 
 ## 0.7.177
 
