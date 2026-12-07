@@ -64,7 +64,7 @@ namespace Topten.RichTextKit
         /// <param name="levels">Receives the resolved level of each entry in the data; every entry is written</param>
         public void Process(BidiData data, Slice<sbyte> levels)
         {
-            Process(data.Types, data.PairedBracketTypes, data.PairedBracketValues, data.ParagraphEmbeddingLevel, data.HasBrackets, data.HasEmbeddings, data.HasIsolates, levels);
+            Process(data.Types, data.PairedBracketTypes, data.PairedBracketValues, data.ParagraphEmbeddingLevel, data.HasBrackets, data.HasX9Removals, data.HasIsolates, levels);
         }
 
         /// <summary>
@@ -98,7 +98,7 @@ namespace Topten.RichTextKit
                 Process(types.SubSlice(start, length),
                     data.PairedBracketTypes.SubSlice(start, length),
                     data.PairedBracketValues.SubSlice(start, length),
-                    paragraphLevel, data.HasBrackets, data.HasEmbeddings, data.HasIsolates,
+                    paragraphLevel, data.HasBrackets, data.HasX9Removals, data.HasIsolates,
                     levels.SubSlice(start, length));
                 start = end;
             }
@@ -117,7 +117,7 @@ namespace Topten.RichTextKit
             Slice<int> pairedBracketValues,
             sbyte paragraphEmbeddingLevel,
             bool? hasBrackets,
-            bool? hasEmbeddings,
+            bool? hasX9Removals,
             bool? hasIsolates,
             Slice<sbyte> levels
             )
@@ -140,7 +140,7 @@ namespace Topten.RichTextKit
 
             // Store things we know
             _hasBrackets = hasBrackets ?? _pairedBracketTypes.Length == _originalTypes.Length;
-            _hasEmbeddings = hasEmbeddings ?? true;
+            _hasX9Removals = hasX9Removals ?? true;
             _hasIsolates = hasIsolates ?? true;
 
             // Find all isolate pairs
@@ -193,9 +193,11 @@ namespace Topten.RichTextKit
         bool _hasBrackets;
 
         /// <summary>
-        /// True if the incoming data is known to contain embedding runs
+        /// True if the incoming data may contain types that rule X9 removes
+        /// (embedding and override controls, PDF and boundary neutrals).
+        /// When false, the X9 removal map and the steps that go with it are skipped.
         /// </summary>
-        bool _hasEmbeddings;
+        bool _hasX9Removals;
 
         /// <summary>
         /// True if the incomding data is known to contain isolating runs
@@ -316,7 +318,7 @@ namespace Topten.RichTextKit
             _resolvedLevels.Fill(_paragraphEmbeddingLevel);
 
             // Nothing else to do without explicit embeddings or isolates
-            if (!_hasIsolates && !_hasEmbeddings)
+            if (!_hasIsolates && !_hasX9Removals)
                 return;
 
             // Work variables
@@ -627,7 +629,7 @@ namespace Topten.RichTextKit
             // Reserve room for the x9 map
             _X9Map.Length = _originalTypes.Length;
 
-            if (_hasEmbeddings || _hasIsolates)
+            if (_hasX9Removals || _hasIsolates)
             {
                 // Build a map the removes all x9 characters
                 var j = 0;
@@ -1492,7 +1494,7 @@ namespace Topten.RichTextKit
         void AssignLevelsToCodePointsRemovedByX9()
         {
             // Redundant?
-            if (!_hasIsolates && !_hasEmbeddings)
+            if (!_hasIsolates && !_hasX9Removals)
                 return;
 
             // No-op?
