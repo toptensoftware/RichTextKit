@@ -1,9 +1,1 @@
-Fixes:
-- Text with a zero width joiner, zero width non-joiner, soft hyphen or
-  another boundary neutral character next to right-to-left text was split
-  into runs with different directions. A ZWJ emoji sequence (such as a
-  family) in a right-to-left paragraph was drawn as separate emoji, and a
-  Hebrew, Arabic or Persian word with one of these characters in it was
-  shaped in pieces and could be drawn in the wrong order
-
 Full changelog: https://github.com/toptensoftware/RichTextKit/blob/main/CHANGELOG.md
