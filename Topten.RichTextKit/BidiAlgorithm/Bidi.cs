@@ -1389,7 +1389,7 @@ namespace Topten.RichTextKit
             for (int i = pb.OpeningIndex + 1; i < pb.ClosingIndex; i++)
             {
                 if (_runOriginalTypes[i] == Directionality.NSM)
-                    _runOriginalTypes[i] = dir;
+                    _runResolvedTypes[i] = dir;
                 else
                     break;
             }

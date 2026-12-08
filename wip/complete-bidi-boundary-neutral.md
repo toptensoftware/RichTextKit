@@ -115,7 +115,6 @@ in comments, the changelog and these notes. Left open:
   of a BN directly before a tab or paragraph separator is the one case left
   to the implementation (`Bidi` applies rule L1 first and then this), so the
   test for it doesn't check that level.
-- The changelog entry cites no PR number, as there isn't one yet.
 
 ## Plan
 - [x] 1. Add failing tests: resolved levels through `BidiData` + `Bidi` for
