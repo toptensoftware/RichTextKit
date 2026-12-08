@@ -46,8 +46,13 @@ namespace Topten.RichTextKit
         bool _hasBrackets;
         public bool HasBrackets => _hasBrackets;
 
-        bool _hasEmbeddings;
-        public bool HasEmbeddings => _hasEmbeddings;
+        bool _hasX9Removals;
+
+        /// <summary>
+        /// True if the code points include any type that rule X9 removes: an embedding
+        /// or override control, a PDF or a boundary neutral (such as a zero width joiner)
+        /// </summary>
+        public bool HasX9Removals => _hasX9Removals;
 
         bool _hasIsolates;
         public bool HasIsolates => _hasIsolates;
@@ -71,7 +76,7 @@ namespace Topten.RichTextKit
             // Resolve the directionality, paired bracket type and paired bracket values for
             // all code points
             _hasBrackets = false;
-            _hasEmbeddings = false;
+            _hasX9Removals = false;
             _hasIsolates = false;
             for (int i = 0; i < codePoints.Length; i++)
             {
@@ -81,16 +86,14 @@ namespace Topten.RichTextKit
                 var dir = (Directionality)(bidiData >> 24);
                 _types[i] = dir;
 
+                // Boundary neutrals count here too.  If Bidi isn't told about them it
+                // leaves them in for the rules after X9, which gives them and the text
+                // around them the wrong levels.
+                if (Bidi.IsRemovedByX9(dir))
+                    _hasX9Removals = true;
+
                 switch (dir)
                 {
-                    case Directionality.LRE:
-                    case Directionality.LRO:
-                    case Directionality.RLE:
-                    case Directionality.RLO:
-                    case Directionality.PDF:
-                        _hasEmbeddings = true;
-                        break;
-
                     case Directionality.LRI:
                     case Directionality.RLI:
                     case Directionality.FSI:

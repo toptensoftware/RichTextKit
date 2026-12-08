@@ -5,6 +5,18 @@ All notable changes to RichTextKit. For versions before 0.6.170, see the
 
 ## Next release
 
+### Fixed
+
+- Text with a zero width joiner (U+200D), zero width non-joiner (U+200C),
+  soft hyphen (U+00AD) or another boundary neutral character next to
+  right-to-left text was split into runs with different directions. In a
+  right-to-left paragraph a ZWJ emoji sequence such as the family 👨‍👩‍👧‍👦 was
+  drawn as separate people. A Hebrew, Arabic or Persian word with one of
+  these characters in it was shaped in pieces and, in a left-to-right
+  paragraph, its two halves were drawn in the wrong order. Text with an
+  embedding or override control in it, or with an isolate control in the
+  same paragraph, wasn't affected (#150)
+
 ## 0.7.177
 
 ### Fixed
